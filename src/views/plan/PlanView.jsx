@@ -259,7 +259,7 @@ export function PlanReviewPanel({ planVersionId }) {
     <section className="plan-review">
       <h2>{review.title} 돌아보기</h2>
       <p className="plan-review-summary">
-        {review.intensity ? `${PLAN_INTENSITY_LABEL[review.intensity]}으로 잡았고, ` : ''}
+        {review.intensity ? `강도를 '${PLAN_INTENSITY_LABEL[review.intensity]}'로 잡았고, ` : ''}
         {review.targetMinutes != null ? `${formatMinutesKo(review.targetMinutes)} 중 ` : ''}
         {formatMinutesKo(review.completedMinutes)}을 했어요.
       </p>

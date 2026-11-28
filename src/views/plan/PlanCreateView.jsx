@@ -641,8 +641,9 @@ function IntensityPicker({ intensity, draft, onSelect, firstPlan }) {
             <span className="plan-intensity-hint">{PLAN_INTENSITY_HINT[value]}</span>
           </label>
         ))}
-        <p className="hint">이번 기간의 남는 시간 중 어느 정도까지 공부에 쓸까요? 상한이라 다 채우지 않아도 되고, 나중에 조정할 수 있어요.</p>
-        {firstPlan && <p className="hint">처음이라면 보통으로 그냥 넘어가도 괜찮아요.</p>}
+        {/* (2026-11-29) 예전에는 "남는 시간 중 어느 정도까지(상한)"였다. 이제 강도는 쓸 수 있는 시간을 얼마나 채울지다. */}
+        <p className="hint">이번 기간에 쓸 수 있는 시간을 얼마나 채울까요? 나중에 조정할 수 있어요.</p>
+        {firstPlan && <p className="hint">처음이라면 적당히로 그냥 넘어가도 괜찮아요.</p>}
       </div>
     </fieldset>
   );

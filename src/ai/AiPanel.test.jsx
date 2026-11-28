@@ -219,19 +219,20 @@ describe('기간 계획 OFFER와 강도 선택지', () => {
     const user = userEvent.setup();
     conversationAPI.list.mockResolvedValue([]);
     conversationAPI.create.mockResolvedValue({ conversationId: 1 });
-    streamOffer(null, { reply: '어느 정도로 채울까요?', quickReplies: ['가볍게', '보통', '집중'] });
+    // (2026-11-29) 예전 선택지는 가볍게 / 보통 / 집중이었다. 이제 네 단계 이름이다.
+    streamOffer(null, { reply: '어느 정도로 채울까요?', quickReplies: ['꽉 채우기', '많이', '적당히', '널널하게'] });
     conversationAPI.sendMessage.mockImplementationOnce(async () => {});
 
     render(<AiPanel scope={SCOPE} />);
     await waitFor(() => expect(conversationAPI.list).toHaveBeenCalled());
     await sendFirstMessage(user);
 
-    await user.click(await screen.findByRole('button', { name: '집중' }));
+    await user.click(await screen.findByRole('button', { name: '많이' }));
 
     await waitFor(() => expect(conversationAPI.sendMessage).toHaveBeenCalledTimes(2));
     const payload = conversationAPI.sendMessage.mock.calls[1][1];
-    expect(payload).toMatchObject({ message: '집중', requestedAction: 'AUTO' });
-    expect(screen.queryByRole('button', { name: '가볍게' })).not.toBeInTheDocument();
+    expect(payload).toMatchObject({ message: '많이', requestedAction: 'AUTO' });
+    expect(screen.queryByRole('button', { name: '널널하게' })).not.toBeInTheDocument();
   });
 });
 

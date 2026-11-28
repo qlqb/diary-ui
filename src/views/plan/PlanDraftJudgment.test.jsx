@@ -83,7 +83,8 @@ async function openDraft(draft = DRAFT) {
   planAPI.createDraft.mockResolvedValue(draft);
   render(<PlanCreateView projectTitles={PROJECT_TITLES} hasHistory />);
   await userEvent.click(await screen.findByRole('button', { name: /초안 만들기/ }));
-  await screen.findByText(/계획$/, { exact: false });
+  // (2026-11-29) 예전에는 요약 줄이 "보통 계획"이라 /계획$/를 기다렸다. 이제 "강도 적당히"다.
+  await screen.findByText(/^강도 /, { exact: false });
   // 항목은 한 줄로 접혀 있다. 목표·할 일·완료 기준은 펼친 줄 안에 있다.
   expandPlanItems();
   openPlanWhy();

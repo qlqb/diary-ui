@@ -200,33 +200,37 @@ export const EVENT_TYPE_LABEL = Object.freeze({
 
 export {};
 
-/** 계획 강도. 서버 PlanIntensity와 값이 같아야 한다. */
+/**
+ * 계획 강도. 서버 PlanIntensity와 값이 같아야 한다. 순서는 널널하게 → 꽉 채우기(선언 순서대로 화면에 나온다).
+ * (2026-11-29) HIGH(많이)가 더해져 네 단계가 됐다. 기존 값 이름은 그대로다(저장된 계획이 계속 읽힌다).
+ */
 export const PlanIntensity = Object.freeze({
   LIGHT: 'LIGHT',
   NORMAL: 'NORMAL',
+  HIGH: 'HIGH',
   FOCUSED: 'FOCUSED',
 });
 
 /**
- * 강도 라벨과 보조 설명.
- *
- * "가볍게"가 게으름으로 읽히지 않게 한다 — 최소/느슨하게/저강도 같은 말을 쓰지 않는다.
- * 주당 시간을 함께 보여줘야 고를 수 있다: 라벨만으로는 "집중"이 얼마나 집중인지 모른다.
+ * 강도 라벨. 강도는 "쓸 수 있는 시간을 얼마나 채울지"다. 상담의 빠른 답 버튼과 같은 말이다(서버 PlanIntensity.label).
+ * (2026-11-29) 예전에는 가볍게 / 보통 / 집중이었다.
  */
 export const PLAN_INTENSITY_LABEL = Object.freeze({
-  LIGHT: '가볍게',
-  NORMAL: '보통',
-  FOCUSED: '집중',
+  LIGHT: '널널하게',
+  NORMAL: '적당히',
+  HIGH: '많이',
+  FOCUSED: '꽉 채우기',
 });
 
 /**
- * 강도는 "추정 남는 시간 중 얼마를 공부로 채울지"다(서버 PlanIntensity의 비율과 같아야 한다).
- * 예전의 "주 N시간쯤"은 시간표를 보지 않는 고정값이라 뺐다.
+ * 강도마다 무엇을 비워 두는지. (2026-11-29) 예전에는 "남는 시간의 40%/65%/85%"였는데, 계획 AI는 이제 비율이 아니라
+ * 이 뜻을 받는다. 화면도 같은 뜻을 보여 준다.
  */
 export const PLAN_INTENSITY_HINT = Object.freeze({
-  LIGHT: '남는 시간의 40% · 핵심만',
-  NORMAL: '남는 시간의 65% · 고르게',
-  FOCUSED: '남는 시간의 85% · 여유는 남기고',
+  LIGHT: '하루 1~2덩어리 · 핵심만',
+  NORMAL: '하루의 절반쯤 · 나머지는 비워요',
+  HIGH: '긴 휴식 한두 번과 저녁 같은 한 덩어리는 비워요',
+  FOCUSED: '잠·식사·이동·일정·짧은 휴식만 비워요',
 });
 
 /**

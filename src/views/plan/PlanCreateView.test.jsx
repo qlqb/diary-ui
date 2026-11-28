@@ -83,7 +83,14 @@ describe('계획 초안 검토', () => {
 
     const options = await screen.findByRole('button', { name: /^옵션/ });
     await waitFor(() => expect(options).toHaveAttribute('aria-expanded', 'true'));
-    expect(screen.getByText(/처음이라면 보통으로 그냥 넘어가도 괜찮아요/)).toBeInTheDocument();
+    // (2026-11-29) 예전에는 "보통"이었다. 이제 강도 이름은 적당히다.
+    expect(screen.getByText(/처음이라면 적당히로 그냥 넘어가도 괜찮아요/)).toBeInTheDocument();
+    // (2026-11-29) 강도는 네 단계이고 널널하게 → 꽉 채우기 순서다. 첫 계획은 적당히가 골라져 있다.
+    const radios = screen.getAllByRole('radio');
+    expect(radios.map((r) => r.closest('label').querySelector('.plan-intensity-name').textContent))
+      .toEqual(['널널하게', '적당히', '많이', '꽉 채우기']);
+    expect(radios[1]).toBeChecked();
+    expect(screen.getByText('긴 휴식 한두 번과 저녁 같은 한 덩어리는 비워요')).toBeInTheDocument();
   });
 
   async function openDraft() {

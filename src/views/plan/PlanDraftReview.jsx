@@ -699,7 +699,7 @@ export default function PlanDraftReview({
     return (
       <div className="plan-draft plan-draft-empty">
         <p className="plan-summary-line">
-          {PLAN_INTENSITY_LABEL[current.intensity] ?? ''} 계획 · 기간 {formatDateKo(current.startDate)} ~ {formatDateKo(current.endDate)}
+          {current.intensity ? `강도 ${PLAN_INTENSITY_LABEL[current.intensity] ?? current.intensity} · ` : ''}기간 {formatDateKo(current.startDate)} ~ {formatDateKo(current.endDate)}
         </p>
         <p>현재 추정으로는 이 기간에 배치할 수 있는 시간이 없어요. 항목을 억지로 만들지 않았어요.</p>
         {current.availabilityConfidenceSummary && <p className="hint">{current.availabilityConfidenceSummary}</p>}
@@ -724,7 +724,8 @@ export default function PlanDraftReview({
           <Pencil size={14} aria-hidden="true" />
         </label>
         <p className="plan-summary-line">
-          <strong>{PLAN_INTENSITY_LABEL[current.intensity] ?? ''} 계획</strong>
+          {/* (2026-11-29) 예전에는 "집중 계획"처럼 강도 이름 뒤에 "계획"을 붙였다. 새 이름("많이 계획")에는 어울리지 않는다. */}
+          <strong>강도 {PLAN_INTENSITY_LABEL[current.intensity] ?? ''}</strong>
           {' · '}기간 {formatDateKo(current.startDate)} ~ {formatDateKo(current.endDate)}
         </p>
         {/* 비어 있는 시간과 이번 초안이 쓰는 시간. "세우기 전" 화면을 여기에 흡수했다(FreeTimeBars 머리말). */}
