@@ -197,15 +197,11 @@ export function PlanOverviewDetails({ draft, projectTitles = {} }) {
   const included = projects.filter((p) => p.disposition === 'INCLUDED');
   const missing = projects.filter((p) => p.disposition !== 'INCLUDED');
   const titleOf = (p) => p.courseTitle ?? projectTitles[p.courseId] ?? '프로젝트';
-  const budget = draft.targetMinutes;
-  const hasBudget = budget != null && budget > 0;
-  if (!hasBudget && projects.length === 0) return null;
+  // (2026-11-29) 예전에는 "예산(상한) N분"을 보였다. 이제 그 숫자는 계획을 제약하지 않아 보이지 않는다.
+  if (projects.length === 0) return null;
 
   return (
     <section className="plan-overview plan-overview-details" aria-label="예산과 프로젝트">
-      {hasBudget && (
-        <p className="plan-overview-dim">예산(상한) {formatMinutes(budget)} — 채워야 하는 양이 아니에요</p>
-      )}
       {projects.length > 0 && (
         <div className="plan-overview-projects">
           <p className="plan-overview-line">

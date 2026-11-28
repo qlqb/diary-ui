@@ -14,7 +14,7 @@ import { planAPI } from '../../api/api.js';
 import {
   PLAN_INTENSITY_LABEL, PLAN_REVIEW_CATEGORY_LABEL, PLAN_REVIEW_MOVE_FLAG_LABEL,
 } from '../../types/execution.js';
-import { addDays, formatDateKo, formatMinutes, formatMinutesKo, toIsoDate } from '../../lib/planTime.js';
+import { addDays, formatDateKo, formatMinutesKo, toIsoDate } from '../../lib/planTime.js';
 import ExecutionItemEvidence from './ExecutionItemEvidence.jsx';
 import '../../styles/item-workspace.css';
 import PlanStrategyPanel from './PlanStrategyPanel.jsx';
@@ -129,7 +129,6 @@ export default function PlanView({ planVersionId, projectTitles = {}, onBack, on
           <p className="plan-view-period">
             {formatDateKo(plan.startDate)} ~ {formatDateKo(plan.endDate)}
             {plan.intensity && <> · {PLAN_INTENSITY_LABEL[plan.intensity]}</>}
-            {plan.targetMinutes != null && <> · 목표 {formatMinutes(plan.targetMinutes)}</>}
           </p>
           {plan.goalSummary && <p className="plan-view-goal">{plan.goalSummary}</p>}
         </div>

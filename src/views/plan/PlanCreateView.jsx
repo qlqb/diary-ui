@@ -23,7 +23,7 @@ import { planAPI } from '../../api/api.js';
 import PlanAskCard from './PlanAskCard.jsx';
 import { FALLBACK_FAMILIARITY_CHOICE } from '../../lib/planLabels.js';
 import { PLAN_INTENSITY_HINT, PLAN_INTENSITY_LABEL, PlanIntensity } from '../../types/execution.js';
-import { addDays, daysBetween, formatMinutes, periodPresets, toIsoDate } from '../../lib/planTime.js';
+import { addDays, daysBetween, periodPresets, toIsoDate } from '../../lib/planTime.js';
 import PlanDraftReview from './PlanDraftReview.jsx';
 
 import { ActionIcon, Badge, Button, TextInput } from '@mantine/core';
@@ -623,10 +623,7 @@ function IntensityPicker({ intensity, draft, onSelect, firstPlan }) {
       {draft?.targetMinutes != null && (
         <p className="plan-intensity-summary">
           {intensitySummaryOf(shown, firstPlan)}
-          {' · '}
-          {draft.estimatedAvailableMinutes != null
-            ? `남는 시간 약 ${formatMinutes(draft.estimatedAvailableMinutes)} 중 예산(상한) ${formatMinutes(draft.targetMinutes)}`
-            : `예산(상한) 약 ${formatMinutes(draft.targetMinutes)}`}
+          {/* (2026-11-29) 예전에는 "남는 시간 중 예산(상한)"을 붙였다. 이제 계획 AI가 시간을 정하고 그 숫자는 계획을 제약하지 않는다. */}
         </p>
       )}
 

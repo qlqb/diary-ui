@@ -80,7 +80,8 @@ describe('첫 화면 요약', () => {
     expect(within(overview).queryByText(/예산\(상한\)/)).not.toBeInTheDocument();
     expect(within(overview).queryByText(/%/)).not.toBeInTheDocument();
     const why = screen.getByRole('region', { name: '왜 이렇게 짰나요?' });
-    expect(within(why).getByText(/예산\(상한\) 6h 30m — 채워야 하는 양이 아니에요/)).toBeInTheDocument();
+    // (2026-11-29) 예전에는 "예산(상한) N분"을 보였다. 이제 그 숫자는 계획을 제약하지 않아 보이지 않는다.
+    expect(within(why).queryByText(/예산\(상한\)/)).not.toBeInTheDocument();
     expect(within(why).queryByText(/%/)).not.toBeInTheDocument();
   });
 

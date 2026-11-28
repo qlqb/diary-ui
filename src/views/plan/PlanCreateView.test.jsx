@@ -113,7 +113,8 @@ describe('계획 초안 검토', () => {
   it('예산은 상한이라고 작게 말하고, 덜 채운 비율은 어디에도 없다', async () => {
     await openDraft();
 
-    expect(screen.getByText(/예산\(상한\) 6h 30m — 채워야 하는 양이 아니에요/)).toBeInTheDocument();
+    // (2026-11-29) 예전에는 "예산(상한) N분"을 보였다. 이제 계획 AI가 시간을 정하고 그 숫자는 계획을 제약하지 않아 보이지 않는다.
+    expect(screen.queryByText(/예산\(상한\)/)).not.toBeInTheDocument();
     expect(screen.queryByText(/학습 목표/)).not.toBeInTheDocument();
     expect(screen.queryByText(/\d+\s*%/)).not.toBeInTheDocument();
     expect(screen.queryByText('2h 30m / 6h 30m')).not.toBeInTheDocument();
@@ -124,7 +125,7 @@ describe('계획 초안 검토', () => {
 
     expect(screen.getByText('알바 일정을 고려해 낮게 잡았어요')).toBeInTheDocument();
     // 예산은 서버가 계산한 값(390분 = 6h 30m)이다. 상한으로만 말한다.
-    expect(screen.getAllByText(/예산\(상한\) 6h 30m/).length).toBeGreaterThan(0);
+    expect(screen.queryByText(/예산\(상한\)/)).not.toBeInTheDocument(); // (2026-11-29) 예산 숫자는 보이지 않는다
   });
 
   it('조정이 없으면 이유 줄을 그리지 않는다', async () => {
@@ -219,7 +220,7 @@ describe('계획 초안 검토', () => {
     expect(within(overview).getByText(/남는 시간 추정 10h · 여유\/휴식 약 7h 30m/)).toBeInTheDocument();
     expect(within(overview).queryByText(/예산\(상한\)/)).not.toBeInTheDocument();
     expect(within(screen.getByRole('region', { name: '왜 이렇게 짰나요?' }))
-      .getByText(/예산\(상한\) 6h 30m — 채워야 하는 양이 아니에요/)).toBeInTheDocument();
+      .queryByText(/예산\(상한\)/)).not.toBeInTheDocument(); // (2026-11-29) 예산 숫자는 보이지 않는다
     expect(screen.getByText(/기본 시간대.*추정/)).toBeInTheDocument();
 
     await userEvent.click(screen.getByRole('checkbox', { name: /과제 2번/ }));
