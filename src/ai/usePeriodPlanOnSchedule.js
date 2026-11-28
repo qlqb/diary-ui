@@ -59,9 +59,7 @@ export function periodConfirmBody(draft, cards) {
       placementType: 'TIME_FIXED',
       scheduledDate: c.scheduledDate,
       scheduledStartAt: `${c.scheduledDate}T${c.startTime}:00`,
-      scheduledEndAt: c.endTime === '24:00'
-        ? nextDayMidnight(c.scheduledDate)
-        : `${c.scheduledDate}T${c.endTime}:00`,
+      scheduledEndAt: endAtOf(c.scheduledDate, c.startTime, c.endTime),
       expectedMinutes: c.expectedMinutes,
     }));
   return {
@@ -72,11 +70,21 @@ export function periodConfirmBody(draft, cards) {
   };
 }
 
-function nextDayMidnight(date) {
+/**
+ * 카드의 끝 시각. 카드는 시작 날짜 하나와 시:분만 들고 있으므로, 끝이 시작보다 이르거나 같으면(자정을 넘김) 다음 날이다.
+ * (2026-11-29) 예전에는 끝이 정확히 24:00일 때만 다음 날로 넘겼다. AI가 정한 23:40~00:40 항목이 "12/3 00:40"으로 나가
+ * 서버가 "종료 시각은 시작 시각보다 이후여야 합니다"로 확정을 계속 거절했다.
+ */
+function endAtOf(date, startTime, endTime) {
+  if (endTime === '24:00') return `${nextDay(date)}T00:00:00`;
+  return endTime <= startTime ? `${nextDay(date)}T${endTime}:00` : `${date}T${endTime}:00`;
+}
+
+function nextDay(date) {
   const d = new Date(`${date}T00:00:00`);
   d.setDate(d.getDate() + 1);
   const pad = (n) => String(n).padStart(2, '0');
-  return `${d.getFullYear()}-${pad(d.getMonth() + 1)}-${pad(d.getDate())}T00:00:00`;
+  return `${d.getFullYear()}-${pad(d.getMonth() + 1)}-${pad(d.getDate())}`;
 }
 
 function newRequestKey() {

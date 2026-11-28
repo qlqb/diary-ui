@@ -66,6 +66,25 @@ describe('기간 계획 초안 → 일정 격자 카드', () => {
     }]);
     expect(body.editedItems[0].scheduledEndAt).toBe('2026-12-02T00:00:00');
   });
+
+  // (2026-11-29) 예전에는 24:00만 다음 날로 넘겨, 23:40~00:40 카드가 "같은 날 00:40"으로 나가 확정이 계속 거절됐다(초안 4475).
+  it('자정을 넘는 카드는 끝을 다음 날로 보낸다 — 미리보기에서 온 시각 그대로', () => {
+    const preview = {
+      placedItems: [{ proposalItemId: 1, scheduledDate: '2026-12-03', scheduledStartAt: '2026-12-03T23:40:00', scheduledEndAt: '2026-12-04T00:40:00' }],
+      unplacedItems: [],
+    };
+    const body = periodConfirmBody(DRAFT, periodCardsOf({ ...DRAFT, proposal: { items: [DRAFT.proposal.items[0]] } }, preview));
+    expect(body.editedItems[0]).toMatchObject({
+      scheduledDate: '2026-12-03', scheduledStartAt: '2026-12-03T23:40:00', scheduledEndAt: '2026-12-04T00:40:00',
+    });
+  });
+
+  it('월말을 넘는 자정 넘김도 다음 날 날짜를 바르게 만든다', () => {
+    const body = periodConfirmBody(DRAFT, [{
+      proposalItemId: 1, excluded: false, scheduledDate: '2026-11-30', startTime: '23:30', endTime: '00:30', expectedMinutes: 60,
+    }]);
+    expect(body.editedItems[0].scheduledEndAt).toBe('2026-12-01T00:30:00');
+  });
 });
 
 describe('usePeriodPlanOnSchedule', () => {
