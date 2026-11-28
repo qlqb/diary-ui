@@ -16,7 +16,15 @@ import { formatDateShort, hhmmOf, minutesOf, toHHmm, weekdayKo } from '../../lib
  * 1시간 이하 블록은 시각과 제목을 한 줄에 둔다(2026-11-28). 40px 칸에 두 줄을 쌓으면 제목이 잘려 "18:30"만 보인다 —
  * "무엇을"이 빠진 시간표가 된다.
  */
-const shortClass = (start, end) => (start && end && minutesOf(end) - minutesOf(start) <= 60 ? ' is-short' : '');
+/**
+ * 시작~끝 길이(분). 끝이 시작보다 이르거나 같으면 자정을 넘긴 것이다(23:40~00:40 = 60분).
+ * (2026-11-29) 계획 AI가 정한 시각과 실행 항목이 자정을 넘을 수 있게 되어, 끝 - 시작이 음수가 되던 곳(높이·끌기)을 이것으로 잰다.
+ */
+const spanMinutes = (start, end) => {
+  const d = minutesOf(end) - minutesOf(start);
+  return d > 0 ? d : d + 24 * 60;
+};
+const shortClass = (start, end) => (start && end && spanMinutes(start, end) <= 60 ? ' is-short' : '');
 
 /** 격자의 기본 시작 시각. 새벽(00~06시) 블록이 있는 주는 0시부터 그린다(자정 넘김 공부·근무를 숨기지 않는다). */
 const DEFAULT_START_HOUR = 6;
@@ -29,7 +37,9 @@ function topOf(hhmm, startHour = DEFAULT_START_HOUR) {
 }
 
 function heightOf(startHHmm, endHHmm) {
-  const h = ((minutesOf(endHHmm) - minutesOf(startHHmm)) / 60) * HOUR_PX;
+  // 자정을 넘는 블록은 시작한 날 칸에서 24:00까지만 그린다(격자는 하루 칸이다).
+  const span = Math.min(spanMinutes(startHHmm, endHHmm), END_HOUR * 60 - minutesOf(startHHmm));
+  const h = (span / 60) * HOUR_PX;
   return Math.max(18, h);
 }
 
@@ -197,14 +207,16 @@ export default function WeekGrid({
     const rawMinutes = startHour * 60 + (relY / HOUR_PX) * 60;
     const snapped = Math.round(rawMinutes / SNAP_MINUTES) * SNAP_MINUTES;
     const duration = card.startTime && card.endTime
-      ? minutesOf(card.endTime) - minutesOf(card.startTime)
+      ? spanMinutes(card.startTime, card.endTime)
       : (card.expectedMinutes || 30);
-    const start = Math.max(startHour * 60, Math.min(END_HOUR * 60 - duration, snapped));
+    // 끌어 놓을 수 있는 시작은 격자 안이다. 길이는 그대로 두고, 끝이 자정을 넘으면 다음 날 시각으로 적는다(확정 요청이 다음 날로 보낸다).
+    const start = Math.max(startHour * 60, Math.min(END_HOUR * 60 - 15, snapped));
+    const endMinutes = start + duration;
 
     onPatchCard(card.proposalItemId, {
       scheduledDate: dates[dayIndex],
       startTime: hhmmOf(start),
-      endTime: hhmmOf(start + duration),
+      endTime: endMinutes === END_HOUR * 60 ? '24:00' : hhmmOf(endMinutes % (24 * 60)),
       autoPlaced: false,
       placementType: 'TIME_FIXED',
     });
