@@ -59,6 +59,10 @@ import { todayString } from '../lib/datetime.js';
 import { tabForProposal } from './proposalTab.js';
 import ItemWorkspace from '../views/today/ItemWorkspace.jsx';
 import { ItemWorkspaceContext } from '../views/today/itemWorkspaceContext.js';
+import { usePeriodPlanOnSchedule } from '../ai/usePeriodPlanOnSchedule.js';
+import PeriodPlanBar from '../components/PeriodPlanBar.jsx';
+import BottomSheet from '../ai/BottomSheet.jsx';
+import PlanDraftReview from '../views/plan/PlanDraftReview.jsx';
 
 const TABS = [
   { key: 'today', label: '오늘', icon: CalendarCheck2 },
@@ -378,9 +382,26 @@ export default function MainShell({ user, onLogout }) {
    */
   const placeRef = useRef({ tab, planMode, openProjectId, openDraftId: null });
   useEffect(() => {
-    placeRef.current = { tab, planMode, openProjectId, openDraftId: consultDraft.draft?.proposalId ?? null };
+    placeRef.current = {
+      tab, planMode, openProjectId, openDraftId: consultDraft.draft?.proposalId ?? null,
+      periodOnScheduleId: periodOnSchedule.plan?.draft?.proposalId ?? null,
+    };
   });
   const acceptConsultDraft = consultDraft.accept;
+  /*
+   * 일정 탭에서 받은 기간 계획 초안(2026-11-28). 계획 탭으로 데려가지 않고 그 자리 격자 위에 올린다 — 사용자가 보고 싶은 것은
+   * "무엇을 몇 시에"이고, 그것은 이미 보고 있던 주간 격자가 가장 잘 보여 준다. 확정은 같은 계획 확정(PlanVersion)이다.
+   */
+  const [periodNotice, setPeriodNotice] = useState(null);
+  const [periodReviewOpen, setPeriodReviewOpen] = useState(false);
+  const periodOnSchedule = usePeriodPlanOnSchedule({
+    onConfirmed: (plan, count) => {
+      setPeriodReviewOpen(false);
+      setPeriodNotice(count > 0 ? `계획을 확정했어요 · ${count}개가 일정에 들어갔어요` : '계획을 확정했어요');
+      refreshAll();
+    },
+  });
+  const openPeriodOnSchedule = periodOnSchedule.open;
   const handlePeriodPlan = useCallback((periodDraft, { restored = false } = {}) => {
     if (!periodDraft) return;
     const at = placeRef.current;
@@ -389,6 +410,16 @@ export default function MainShell({ user, onLogout }) {
      * 초안을 보러 계획 탭에 왔는데, 계획 탭의 옛 대화가 자기 옛 초안을 되살려 그것을 덮으면 안 된다.
      */
     if (restored && at.openDraftId != null && at.openDraftId !== periodDraft.proposalId) return;
+    /*
+     * 일정 탭이면 격자 위에 올린다. 대화를 다시 열며 되살린 초안도 — 새로고침하면 격자 위 초안이 사라지고 계획 탭에만 남으면
+     * 사용자는 방금 보던 초안을 잃는다. 다만 이미 다른 초안이 격자 위에 있으면 밀어내지 않는다.
+     */
+    if (at.tab === 'schedule' && (!restored || at.periodOnScheduleId == null)) {
+      setPeriodNotice(null);
+      setMemoryOpen(false);
+      openPeriodOnSchedule(periodDraft);
+      return;
+    }
     // 상담 초안은 자기 요청 맥락(기간·범위·지정 자료)을 들고 온다. 계획 화면에 남아 있던 범위·지정 자료를 섞지 않는다.
     setPlanScopeCourseId(null);
     setPlanRequestedMaterials([]);
@@ -414,7 +445,7 @@ export default function MainShell({ user, onLogout }) {
     setTab('plan');
     // 좁은 화면에서는 초안이 시트 안에 있다. 새 초안이 왔으면 열어서 보여 준다.
     setOpenPane('preview');
-  }, [acceptConsultDraft]);
+  }, [acceptConsultDraft, openPeriodOnSchedule]);
 
   /**
    * "AI가 이해한 내 상황"에서 고친 내용이 열린 초안을 낡게 했을 때, 그 초안을 열어 준다. 저장된 초안을 서버에서
@@ -643,9 +674,14 @@ export default function MainShell({ user, onLogout }) {
 
           {tab === 'schedule' && (
             <ScheduleView
-              draft={draft}
-              onPatchCard={patchCard}
-              onToggleExclude={toggleExclude}
+              draft={periodOnSchedule.plan
+                ? { proposalId: periodOnSchedule.plan.draft.proposalId, cards: periodOnSchedule.cards } : draft}
+              onPatchCard={periodOnSchedule.plan ? periodOnSchedule.patchCard : patchCard}
+              onToggleExclude={periodOnSchedule.plan ? periodOnSchedule.toggleExclude : toggleExclude}
+              periodPlan={Boolean(periodOnSchedule.plan)}
+              periodNotice={periodNotice}
+              onDismissPeriodNotice={() => setPeriodNotice(null)}
+              onOpenToday={() => { setPeriodNotice(null); setTab('today'); }}
               onOpenAi={() => setAiOpen(true)}
               onItemDeleted={rememberDeleted}
               refreshToken={refreshToken}
@@ -674,7 +710,47 @@ export default function MainShell({ user, onLogout }) {
           onApply={apply}
           onDiscard={discardDraft}
         />
+        {tab === 'schedule' && !memoryOpen && (
+          <PeriodPlanBar
+            summary={periodOnSchedule.summary}
+            confirming={periodOnSchedule.confirming}
+            error={periodOnSchedule.error}
+            onConfirm={periodOnSchedule.confirm}
+            onDiscard={() => {
+              // 화면에서 지우는 것으로 끝내지 않고 서버에도 버렸다고 쓴다 — 대화를 다시 열 때 되살아나지 않게.
+              const id = periodOnSchedule.plan?.draft?.proposalId;
+              if (id != null) dismissDraft(id);
+              periodOnSchedule.discard();
+            }}
+            onReview={() => setPeriodReviewOpen(true)}
+          />
+        )}
       </main>
+
+      {/* 「자세히 검토」: 지금의 검토 화면을 옆 서랍으로. 이유·근거는 원할 때만 연다. */}
+      {periodOnSchedule.plan && !periodOnSchedule.plan.pending && (
+        <BottomSheet open={periodReviewOpen} title="계획 초안 — 자세히" placement="right" keepMounted
+          onClose={() => setPeriodReviewOpen(false)}>
+          <PlanDraftReview
+            draft={periodOnSchedule.plan.draft}
+            projectTitles={projectTitles}
+            todayIso={today}
+            onConfirmed={() => {
+              periodOnSchedule.discard();
+              setPeriodReviewOpen(false);
+              setPeriodNotice('계획을 확정했어요');
+              refreshAll();
+            }}
+            onDiscard={() => {
+              dismissDraft(periodOnSchedule.plan.draft.proposalId);
+              periodOnSchedule.discard();
+              setPeriodReviewOpen(false);
+            }}
+            discardLabel="이 초안 버리기"
+            onOpenSource={openSource}
+          />
+        </BottomSheet>
+      )}
 
       {consultActive && (
         <ConsultPaneFrame side="left" title="범위·자료" layout={scopeLayout}

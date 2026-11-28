@@ -12,6 +12,12 @@ import { useLayoutEffect, useRef, useState } from 'react';
 import { Sparkles } from 'lucide-react';
 import { formatDateShort, hhmmOf, minutesOf, toHHmm, weekdayKo } from '../../lib/datetime.js';
 
+/**
+ * 1시간 이하 블록은 시각과 제목을 한 줄에 둔다(2026-11-28). 40px 칸에 두 줄을 쌓으면 제목이 잘려 "18:30"만 보인다 —
+ * "무엇을"이 빠진 시간표가 된다.
+ */
+const shortClass = (start, end) => (start && end && minutesOf(end) - minutesOf(start) <= 60 ? ' is-short' : '');
+
 /** 격자의 기본 시작 시각. 새벽(00~06시) 블록이 있는 주는 0시부터 그린다(자정 넘김 공부·근무를 숨기지 않는다). */
 const DEFAULT_START_HOUR = 6;
 const END_HOUR = 24;
@@ -311,7 +317,7 @@ export default function WeekGrid({
               <button
                 key={item.executionItemId}
                 type="button"
-                className={`grid-block status-${(item.status ?? 'PLANNED').toLowerCase()}`}
+                className={`grid-block status-${(item.status ?? 'PLANNED').toLowerCase()}${shortClass(item.startTime, item.endTime)}`}
                 style={{ top: topOf(item.startTime, startHour), height: heightOf(item.startTime, item.endTime) }}
                 onClick={() => onSelectItem?.(item)}
               >
@@ -325,7 +331,7 @@ export default function WeekGrid({
               .map((card) => (
                 <div
                   key={card.proposalItemId}
-                  className={`grid-block is-draft${onPatchCard ? '' : ' is-readonly'}${card.excluded ? ' is-excluded' : ''}${draggingId === card.proposalItemId ? ' is-dragging' : ''}`}
+                  className={`grid-block is-draft${shortClass(card.startTime, card.endTime)}${onPatchCard ? '' : ' is-readonly'}${card.excluded ? ' is-excluded' : ''}${draggingId === card.proposalItemId ? ' is-dragging' : ''}`}
                   style={{ top: topOf(card.startTime, startHour), height: heightOf(card.startTime, card.endTime) }}
                   role={onPatchCard ? 'button' : undefined}
                   tabIndex={onPatchCard ? 0 : undefined}

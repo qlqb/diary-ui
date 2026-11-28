@@ -107,11 +107,11 @@ describe('첫 화면 요약', () => {
     expect(screen.getByText(/포함한 프로젝트 1개/)).toBeInTheDocument();
   });
 
-  it('등록된 일정이 없어 가정한 시간이면 배치가 임시라고 말한다', async () => {
+  it('공부할 수 있는 시간을 몰라 가정했으면 그렇게 말한다(수업이 없다고 말하지 않는다)', async () => {
     render(<PlanDraftReview draft={DRAFT} todayIso="2026-09-19" />);
     expandPlanItems();
     openPlanWhy();
-    expect(await screen.findByText(/등록된 일정이 없어 가능한 시간은 가정이에요. 배치는 임시예요/)).toBeInTheDocument();
+    expect(await screen.findByText(/공부할 수 있는 시간을 아직 몰라서 수업·약속을 뺀 기본 시간대로 가정했어요/)).toBeInTheDocument();
     expect(screen.getByText('배치 임시')).toBeInTheDocument();
   });
 
@@ -123,12 +123,12 @@ describe('첫 화면 요약', () => {
     openPlanWhy();
 
     expect(await screen.findByText(/일정을 불러오지 못했어요/)).toBeInTheDocument();
-    expect(screen.queryByText(/등록된 일정이 없어/)).not.toBeInTheDocument();
+    expect(screen.queryByText(/공부할 수 있는 시간을 아직 몰라서/)).not.toBeInTheDocument();
 
     await user.click(screen.getByRole('button', { name: '다시 시도' }));
 
     await waitFor(() => expect(schedulePreviewAPI.get).toHaveBeenCalledTimes(2));
-    expect(await screen.findByText(/등록된 일정이 없어 가능한 시간은 가정이에요/)).toBeInTheDocument();
+    expect(await screen.findByText(/공부할 수 있는 시간을 아직 몰라서/)).toBeInTheDocument();
     expect(screen.queryByText(/일정을 불러오지 못했어요/)).not.toBeInTheDocument();
   });
 

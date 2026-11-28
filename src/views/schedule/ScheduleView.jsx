@@ -22,7 +22,15 @@ import { formatDateShort, todayString, weekDates, weekOffsetOf } from '../../lib
 import { ActionIcon, Button } from '@mantine/core';
 export default function ScheduleView({
   draft, onPatchCard, onToggleExclude, onOpenAi, refreshToken, projectTitles, projects, onItemDeleted,
+  /**
+   * 기간 계획 초안이 이 격자 위에 올라와 있는가(2026-11-28). 이때 초안 목록은 접어 둔다 — 격자가 이미 "무엇을 몇 시에"를
+   * 보여 주고, 같은 내용을 줄로 한 번 더 늘어놓으면 화면만 길어진다.
+   */
+  periodPlan = false,
+  /** 확정 직후 한 줄 안내. */
+  periodNotice = null, onDismissPeriodNotice, onOpenToday,
 }) {
+  const [draftListOpen, setDraftListOpen] = useState(false);
   const [weekOffset, setWeekOffset] = useState(0);
   const dates = useMemo(() => weekDates(weekOffset), [weekOffset]);
   const [items, setItems] = useState([]);
@@ -163,6 +171,13 @@ export default function ScheduleView({
         </div>
       </header>
 
+      {periodNotice && (
+        <div className="period-notice" role="status">
+          <span>{periodNotice}</span>
+          {onOpenToday && <Button variant="default" size="xs" type="button" onClick={onOpenToday}>오늘 보기</Button>}
+          <Button variant="subtle" color="gray" size="xs" type="button" onClick={onDismissPeriodNotice}>닫기</Button>
+        </div>
+      )}
       {error && <p className="view-error">{error}</p>}
       {loading && <p className="view-dim">불러오는 중...</p>}
 
@@ -196,13 +211,19 @@ export default function ScheduleView({
 
       {(weekDraftCards.length > 0 || adjustedItems.length > 0 || trayItems.length > 0) && (
         <section className="view-section">
-          <h2 className="section-title"><Sparkles size={14} /> 이번 주 초안</h2>
+          <h2 className="section-title"><Sparkles size={14} /> {periodPlan ? '계획 초안' : '이번 주 초안'}</h2>
           <p className="section-desc">
             격자에서 끌어 옮기거나 아래에서 값을 고칠 수 있어요. AI에게 &quot;수요일 거 금요일로 옮겨&quot;처럼
             말해도 됩니다.
           </p>
           <UnplacedTray items={trayItems} {...trayHandlersOf(draftCards, onPatchCard, onToggleExclude)} />
-          <div className="row-list">
+          {periodPlan && (
+            <Button variant="subtle" color="gray" size="xs" type="button" aria-expanded={draftListOpen}
+              onClick={() => setDraftListOpen((v) => !v)}>
+              {draftListOpen ? '목록 접기' : `목록으로 보기 (${weekDraftCards.filter((c) => c.startTime).length}개)`}
+            </Button>
+          )}
+          {(!periodPlan || draftListOpen) && <div className="row-list">
             {weekDraftCards.map((card) => (
               <DraftRow key={card.proposalItemId} card={card} showDate
                 onPatch={onPatchCard} onToggleExclude={onToggleExclude} />
@@ -218,7 +239,7 @@ export default function ScheduleView({
                 onAdjustmentExclude={onToggleExclude}
               />
             ))}
-          </div>
+          </div>}
         </section>
       )}
 

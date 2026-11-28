@@ -1249,6 +1249,17 @@
 .grid-block:focus-visible { outline: 2px solid var(--ws-accent); outline-offset: 1px; }
 .grid-block-time { display: inline-flex; align-items: center; gap: 3px; font-weight: 700; }
 .grid-block-title { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-weight: 600; }
+/* 1시간 이하 블록: 시각과 제목을 한 줄에(두 줄이면 제목이 칸 밖으로 잘린다). */
+.grid-block.is-short { flex-direction: row; align-items: center; gap: 4px; padding-top: 1px; padding-bottom: 1px; }
+.grid-block.is-short .grid-block-time { flex: none; }
+.grid-block.is-short .grid-block-title { min-width: 0; }
+/* 일정 탭에서 계획을 확정한 직후 한 줄 안내. */
+.period-notice {
+  display: flex; align-items: center; gap: 10px; flex-wrap: wrap;
+  margin: 0 0 14px; padding: 10px 14px; border-radius: var(--mantine-radius-md);
+  background: var(--ws-ok-soft); color: var(--ws-ok); font-weight: 600; font-size: 14px;
+}
+.period-notice > span { flex: 1; min-width: 200px; }
 
 /*
  * 장소. 제목보다 약하게 두고, 블록이 짧으면 잘린다 — 전체 문자열은 tooltip이 계속 갖고

@@ -1350,7 +1350,10 @@ export default function AiPanel({
               <p className="ai-applied">
                 <Sparkles size={13} />{' '}
                 {/* 되살린 초안은 화면을 옮기지 않는다 — "표시했어요"라고 말하지 않고 어디에 있는지만 알린다. */}
-                {periodPlanNotice.restored
+                {/* 일정 탭에서는 초안이 탭을 옮기지 않고 그 격자 위에 올라간다(2026-11-28, MainShell handlePeriodPlan). */}
+                {scope?.kind === 'schedule'
+                  ? `계획 초안 ${periodPlanNotice.count}개를 왼쪽 일정에 올려 두었어요. 확인하고 아래에서 확정해 주세요.`
+                  : periodPlanNotice.restored
                   ? `아직 확정하지 않은 계획 초안 ${periodPlanNotice.count}개가 있어요. 계획 탭에서 이어서 볼 수 있어요.`
                   : (workspace
                     ? `계획 초안 ${periodPlanNotice.count}개를 만들었어요. 계획 미리보기에서 확인하고 적용해 주세요.`
