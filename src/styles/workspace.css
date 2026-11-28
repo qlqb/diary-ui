@@ -2394,6 +2394,19 @@
   .plan-item-toggle { flex-wrap: wrap; }
   .plan-item-toggle .plan-item-title { flex-basis: 100%; }
 }
+/*
+ * (2026-11-29) 일정 탭 「자세히 검토」 서랍(480px)에서는 창이 넓어 위 미디어 규칙이 걸리지 않았다. 그런데 시각 줄(.plan-item-brief)이
+ * "센서활용프로그래밍 · 13주차 자료 훑기 끝나고 20분 뒤 · 11/29 일 16:00~17:00"처럼 길어지고 줄바꿈도 줄어들지도 않아, 제목이 한 글자
+ * 폭으로 눌려 세로로 쪼개지고 서랍이 옆으로 밀렸다. 창이 아니라 검토 화면의 폭을 보고, 좁으면 제목을 한 줄 전체로, 시각 줄은 그 아래에서
+ * 줄바꿈되게 한다. 넓은 화면에서도 시각 줄이 폭을 넘으면 줄바꿈된다(줄어들 수 있게).
+ */
+.plan-draft { container-type: inline-size; }
+.plan-item-brief { flex-shrink: 1; min-width: 0; flex-wrap: wrap; white-space: normal; }
+@container (max-width: 760px) {
+  .plan-item-toggle { flex-wrap: wrap; row-gap: 0; }
+  .plan-item-toggle .plan-item-title { flex-basis: calc(100% - 60px); }
+  .plan-item-toggle .plan-item-brief { flex-basis: 100%; order: 3; }
+}
 
 /* ===== 초안 검토: 요약 카드 · 「왜 이렇게 짰나요?」 ===== */
 .plan-title-inline { display: flex; align-items: center; gap: 6px; color: var(--ws-text-dim); }
