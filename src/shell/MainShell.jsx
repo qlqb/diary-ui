@@ -724,6 +724,12 @@ export default function MainShell({ user, onLogout }) {
               periodOnSchedule.discard();
             }}
             onReview={() => setPeriodReviewOpen(true)}
+            intensity={periodOnSchedule.intensity}
+            onChangeIntensity={periodOnSchedule.changeIntensity}
+            regenerating={periodOnSchedule.regenerating}
+            previous={periodOnSchedule.previous}
+            onRestorePrevious={periodOnSchedule.restorePrevious}
+            restoring={periodOnSchedule.restoring}
           />
         )}
       </main>
@@ -733,6 +739,8 @@ export default function MainShell({ user, onLogout }) {
         <BottomSheet open={periodReviewOpen} title="계획 초안 — 자세히" placement="right" keepMounted
           onClose={() => setPeriodReviewOpen(false)}>
           <PlanDraftReview
+            // 강도를 바꿔 다시 짜거나 이전 초안으로 되돌리면 초안 id가 바뀐다 — 검토 화면의 상태를 새 초안으로 다시 시작한다.
+            key={periodOnSchedule.plan.draft.proposalId}
             draft={periodOnSchedule.plan.draft}
             projectTitles={projectTitles}
             todayIso={today}

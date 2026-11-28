@@ -8,8 +8,11 @@
  *   그대로 쓴다. 다른 점은 반영 경로 하나다: 적용(apply)이 아니라 계획 확정(planAPI.confirm → PlanVersion)이다.
  * - 시각은 배치 미리보기에서 온다. 계획 AI가 정한 시각이 검사를 통과했으면 그 시각이고, 걸렸으면 배치기가 옮긴 시각이다.
  * - 확정 전에는 아무것도 바뀌지 않는다(승인 경계). 격자에서 끌어 옮긴 시각은 확정 요청의 editedItems로 그대로 실린다.
+ * - (2026-11-29) 바에서 강도를 고르면 그 강도로 곧바로 다시 짠다(planAPI.redraft). 새 초안이 오기 전까지 격자는 지금 초안을
+ *   그대로 보이고, 실패하면 지금 초안이 남는다. 다시 짠 뒤에는 한 단계 「이전 초안으로」(planAPI.reinstate)를 남긴다 —
+ *   서버가 대체 관계를 확인하고 옛 초안을 그대로 되살린다.
  */
-import { useCallback, useMemo, useState } from 'react';
+import { useCallback, useMemo, useRef, useState } from 'react';
 import { planAPI, schedulePreviewAPI } from '../api/api.js';
 import { storedOrRecompute } from './previewSolveCache.js';
 import { toHHmm } from '../lib/datetime.js';
@@ -76,14 +79,28 @@ function nextDayMidnight(date) {
   return `${d.getFullYear()}-${pad(d.getMonth() + 1)}-${pad(d.getDate())}T00:00:00`;
 }
 
+function newRequestKey() {
+  if (typeof crypto !== 'undefined' && crypto.randomUUID) return crypto.randomUUID();
+  return `intensity-${Date.now()}-${Math.random().toString(16).slice(2)}`;
+}
+
 export function usePeriodPlanOnSchedule({ onConfirmed } = {}) {
   const [plan, setPlan] = useState(null); // { draft, cards }
   const [loading, setLoading] = useState(false);
   const [confirming, setConfirming] = useState(false);
   const [error, setError] = useState(null);
+  // 강도를 바꿔 다시 짜는 중이면 그 강도. 새 초안이 격자에 올라갈 때까지 유지된다.
+  const [regenerating, setRegenerating] = useState(null);
+  // 「이전 초안으로」 한 단계: { draft, intensity, excludedIds }. 다시 짠 직후에만 있다.
+  const [previous, setPrevious] = useState(null);
+  const [restoring, setRestoring] = useState(false);
+  // 지금 격자에 올라간(또는 올라가는 중인) 초안 id. 늦게 돌아온 다시 짜기가 그 사이 바뀐 초안을 덮지 않게 비교한다.
+  const shownIdRef = useRef(null);
 
-  const open = useCallback(async (draft) => {
+  /** 초안을 격자에 올린다(배치 미리보기를 읽어 카드로). excludedIds가 있으면 그 카드는 뺀 채로 둔다. */
+  const show = useCallback(async (draft, excludedIds = null) => {
     if (!draft?.proposalId) return;
+    shownIdRef.current = draft.proposalId;
     setError(null);
     setLoading(true);
     // 미리보기를 기다리는 동안에도 초안이 왔다는 것은 보인다(시각 없는 카드 → 못 넣은 항목 칸이 아니라 "계산 중").
@@ -94,9 +111,19 @@ export function usePeriodPlanOnSchedule({ onConfirmed } = {}) {
     } catch {
       setError('시간을 계산하지 못했어요. 「자세히 검토」에서 다시 계산할 수 있어요.');
     }
-    setPlan({ draft, cards: periodCardsOf(draft, preview), pending: false });
+    if (shownIdRef.current !== draft.proposalId) return;
+    const cards = periodCardsOf(draft, preview)
+      .map((c) => (excludedIds?.has(c.proposalItemId) ? { ...c, excluded: true } : c));
+    setPlan({ draft, cards, pending: false });
     setLoading(false);
   }, []);
+
+  /** 새 초안을 연다(상담·되살리기). 다른 초안이 오면 「이전 초안으로」는 없어진다. */
+  const open = useCallback(async (draft) => {
+    if (!draft?.proposalId) return;
+    setPrevious(null);
+    await show(draft);
+  }, [show]);
 
   const patchCard = useCallback((id, patch) => {
     setPlan((prev) => prev && {
@@ -112,7 +139,63 @@ export function usePeriodPlanOnSchedule({ onConfirmed } = {}) {
     });
   }, []);
 
-  const discard = useCallback(() => { setPlan(null); setError(null); }, []);
+  const discard = useCallback(() => {
+    shownIdRef.current = null;
+    setPlan(null);
+    setError(null);
+    setPrevious(null);
+  }, []);
+
+  const busy = Boolean(regenerating) || restoring || confirming;
+
+  /**
+   * 강도를 바꿔 곧바로 다시 짠다. 같은 기간·같은 대화(서버에 남은 요청)에 강도만 바꾼다. 새 초안이 오면 지금 초안 대신
+   * 격자에 올리고(미리보기 다시 계산), 지금 초안을 「이전 초안으로」 한 단계로 남긴다. 실패하면 지금 초안은 그대로다.
+   */
+  const changeIntensity = useCallback(async (next) => {
+    if (!plan || plan.pending || busy || !next) return;
+    const current = plan.draft;
+    if (next === current.intensity) return;
+    const excludedIds = new Set(plan.cards.filter((c) => c.excluded).map((c) => c.proposalItemId));
+    setRegenerating(next);
+    setError(null);
+    try {
+      const result = await planAPI.redraft(current.proposalId, { intensity: next, requestKey: newRequestKey() });
+      if (!result?.proposalId) throw new Error('새 초안을 받지 못했어요. 지금 초안은 그대로예요.');
+      // 기다리는 사이 다른 초안이 열렸거나 버렸으면 결과를 올리지 않는다.
+      if (shownIdRef.current !== current.proposalId) return;
+      setPrevious({ draft: current, intensity: current.intensity ?? null, excludedIds });
+      await show(result);
+    } catch (err) {
+      setError(err?.message || '강도를 바꿔 다시 짜지 못했어요. 지금 초안은 그대로예요.');
+    } finally {
+      setRegenerating(null);
+    }
+  }, [plan, busy, show]);
+
+  /**
+   * 「이전 초안으로」. 서버가 지금 초안이 정말 그 초안을 대체한 것인지 확인하고 옛 초안을 그대로 되살린다(지금 초안은 폐기).
+   * 되살린 초안을 격자에 다시 올리고, 그때 뺀 카드는 다시 뺀다. 되돌리기는 한 단계뿐이다.
+   */
+  const restorePrevious = useCallback(async () => {
+    if (!plan || plan.pending || busy || !previous) return;
+    const current = plan.draft;
+    const target = previous;
+    setRestoring(true);
+    setError(null);
+    try {
+      const restored = await planAPI.reinstate(target.draft.proposalId, current.proposalId);
+      if (shownIdRef.current !== current.proposalId) return;
+      setPrevious(null);
+      await show(restored?.proposalId ? restored : target.draft, target.excludedIds);
+    } catch (err) {
+      // 이미 확정·폐기돼 되돌릴 수 없으면 되돌리기를 거둔다. 다른 실패(연결 등)는 다시 누를 수 있게 남긴다.
+      if (err?.code === 'E409_055') setPrevious(null);
+      setError(err?.message || '이전 초안으로 되돌리지 못했어요.');
+    } finally {
+      setRestoring(false);
+    }
+  }, [plan, busy, previous, show]);
 
   const summary = useMemo(() => {
     if (!plan || plan.pending) return plan ? { pending: true } : null;
@@ -129,13 +212,15 @@ export function usePeriodPlanOnSchedule({ onConfirmed } = {}) {
   }, [plan]);
 
   const confirm = useCallback(async () => {
-    if (!plan || plan.pending || confirming) return;
+    if (!plan || plan.pending || busy) return;
     setConfirming(true);
     setError(null);
     try {
       const body = periodConfirmBody(plan.draft, plan.cards);
       const result = await planAPI.confirm(plan.draft.proposalId, body);
+      shownIdRef.current = null;
       setPlan(null);
+      setPrevious(null);
       onConfirmed?.(result, body.editedItems?.length ?? 0);
     } catch (err) {
       if (err.code !== 'E409_016') {
@@ -159,9 +244,11 @@ export function usePeriodPlanOnSchedule({ onConfirmed } = {}) {
     } finally {
       setConfirming(false);
     }
-  }, [plan, confirming, onConfirmed]);
+  }, [plan, busy, onConfirmed]);
 
   return {
     plan, cards: plan?.cards ?? null, summary, loading, open, patchCard, toggleExclude, discard, confirm, confirming, error,
+    intensity: plan?.draft?.intensity ?? null,
+    changeIntensity, regenerating, previous, restorePrevious, restoring,
   };
 }

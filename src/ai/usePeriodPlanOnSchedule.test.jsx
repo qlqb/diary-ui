@@ -4,7 +4,7 @@ import { periodCardsOf, periodConfirmBody, usePeriodPlanOnSchedule } from './use
 import { planAPI, schedulePreviewAPI } from '../api/api.js';
 
 vi.mock('../api/api.js', () => ({
-  planAPI: { confirm: vi.fn() },
+  planAPI: { confirm: vi.fn(), redraft: vi.fn(), reinstate: vi.fn() },
   schedulePreviewAPI: { get: vi.fn(), recompute: vi.fn() },
 }));
 
@@ -134,5 +134,126 @@ describe('usePeriodPlanOnSchedule', () => {
 
     expect(result.current.plan).not.toBeNull();
     expect(result.current.error).toMatch(/다시 계산하지 못했으니/);
+  });
+});
+
+/**
+ * (2026-11-29 안5) 바에서 강도를 고르면 곧바로 그 강도로 다시 짜고, 한 단계 「이전 초안으로」를 남긴다.
+ * 지키려는 것: 새 초안이 오면 격자 카드가 바뀌고, 실패하면 지금 초안이 남으며, 되돌리기는 서버의 되살리기를 거친다.
+ */
+describe('usePeriodPlanOnSchedule — 강도 바꿔 다시 짜기', () => {
+  const OLD = { ...DRAFT, intensity: 'HIGH' };
+  const NEW = {
+    proposalId: 88,
+    intensity: 'FOCUSED',
+    suggestedTitle: '다음 주 계획',
+    proposal: {
+      proposalId: 88,
+      items: [
+        { proposalItemId: 11, title: '자료구조 · 꽉 채운 회상', expectedMinutes: 90, courseId: 6 },
+      ],
+    },
+  };
+  const NEW_PREVIEW = {
+    placedItems: [
+      { proposalItemId: 11, scheduledDate: '2026-12-01', scheduledStartAt: '2026-12-01T09:00:00', scheduledEndAt: '2026-12-01T10:30:00' },
+    ],
+    unplacedItems: [],
+  };
+
+  beforeEach(() => {
+    vi.clearAllMocks();
+    schedulePreviewAPI.get.mockImplementation(async (id) => (id === 88 ? NEW_PREVIEW : PREVIEW));
+  });
+
+  it('다른 강도를 고르면 그 강도로 다시 짜고 새 초안의 카드로 바꾸며, 이전 초안을 한 단계 남긴다', async () => {
+    let resolve;
+    planAPI.redraft.mockImplementation(() => new Promise((r) => { resolve = r; }));
+    const { result } = renderHook(() => usePeriodPlanOnSchedule());
+    await act(async () => { await result.current.open(OLD); });
+    expect(result.current.intensity).toBe('HIGH');
+
+    let pending;
+    act(() => { pending = result.current.changeIntensity('FOCUSED'); });
+    // 새 초안이 오기 전에는 지금 초안이 격자에 그대로 있고, 확정은 막힌다.
+    expect(result.current.regenerating).toBe('FOCUSED');
+    expect(result.current.cards.map((c) => c.proposalItemId)).toEqual([1, 2, 3]);
+    await act(async () => { await result.current.confirm(); });
+    expect(planAPI.confirm).not.toHaveBeenCalled();
+
+    await act(async () => { resolve(NEW); await pending; });
+
+    expect(planAPI.redraft).toHaveBeenCalledWith(77, expect.objectContaining({ intensity: 'FOCUSED', requestKey: expect.any(String) }));
+    expect(result.current.regenerating).toBeNull();
+    expect(result.current.plan.draft.proposalId).toBe(88);
+    expect(result.current.intensity).toBe('FOCUSED');
+    expect(result.current.cards).toEqual([expect.objectContaining({ proposalItemId: 11, startTime: '09:00', endTime: '10:30' })]);
+    expect(result.current.previous).toMatchObject({ intensity: 'HIGH', draft: { proposalId: 77 } });
+  });
+
+  it('같은 강도를 고르면 다시 짜지 않는다', async () => {
+    const { result } = renderHook(() => usePeriodPlanOnSchedule());
+    await act(async () => { await result.current.open(OLD); });
+    await act(async () => { await result.current.changeIntensity('HIGH'); });
+
+    expect(planAPI.redraft).not.toHaveBeenCalled();
+  });
+
+  it('다시 짜기가 실패하면 지금 초안을 그대로 두고 이유를 말한다', async () => {
+    planAPI.redraft.mockRejectedValueOnce(Object.assign(new Error('AI 응답이 늦어요'), { code: 'E503_001' }));
+    const { result } = renderHook(() => usePeriodPlanOnSchedule());
+    await act(async () => { await result.current.open(OLD); });
+    act(() => { result.current.toggleExclude(2); });
+    await act(async () => { await result.current.changeIntensity('LIGHT'); });
+
+    expect(result.current.regenerating).toBeNull();
+    expect(result.current.plan.draft.proposalId).toBe(77);
+    expect(result.current.cards.find((c) => c.proposalItemId === 2).excluded).toBe(true);
+    expect(result.current.error).toBe('AI 응답이 늦어요');
+    expect(result.current.previous).toBeNull();
+  });
+
+  it('「이전 초안으로」는 서버에서 옛 초안을 되살려 다시 격자에 올리고, 그때 뺀 카드는 다시 빼며, 되돌리기를 비운다', async () => {
+    planAPI.redraft.mockResolvedValueOnce(NEW);
+    planAPI.reinstate.mockResolvedValueOnce(OLD);
+    const { result } = renderHook(() => usePeriodPlanOnSchedule());
+    await act(async () => { await result.current.open(OLD); });
+    act(() => { result.current.toggleExclude(3); });
+    await act(async () => { await result.current.changeIntensity('FOCUSED'); });
+    expect(result.current.plan.draft.proposalId).toBe(88);
+
+    await act(async () => { await result.current.restorePrevious(); });
+
+    expect(planAPI.reinstate).toHaveBeenCalledWith(77, 88);
+    expect(result.current.plan.draft.proposalId).toBe(77);
+    expect(result.current.intensity).toBe('HIGH');
+    expect(result.current.cards.map((c) => c.proposalItemId)).toEqual([1, 2, 3]);
+    expect(result.current.cards.find((c) => c.proposalItemId === 3).excluded).toBe(true);
+    expect(result.current.previous).toBeNull();
+  });
+
+  it('되살릴 수 없다고(E409_055) 하면 지금 초안을 두고 되돌리기를 거둔다', async () => {
+    planAPI.redraft.mockResolvedValueOnce(NEW);
+    planAPI.reinstate.mockRejectedValueOnce(Object.assign(new Error('이전 초안으로 되돌릴 수 없어요'), { code: 'E409_055' }));
+    const { result } = renderHook(() => usePeriodPlanOnSchedule());
+    await act(async () => { await result.current.open(OLD); });
+    await act(async () => { await result.current.changeIntensity('FOCUSED'); });
+    await act(async () => { await result.current.restorePrevious(); });
+
+    expect(result.current.plan.draft.proposalId).toBe(88);
+    expect(result.current.previous).toBeNull();
+    expect(result.current.error).toMatch(/되돌릴 수 없어요/);
+  });
+
+  it('다른 초안을 새로 열면 「이전 초안으로」는 없어진다', async () => {
+    planAPI.redraft.mockResolvedValueOnce(NEW);
+    const { result } = renderHook(() => usePeriodPlanOnSchedule());
+    await act(async () => { await result.current.open(OLD); });
+    await act(async () => { await result.current.changeIntensity('FOCUSED'); });
+    expect(result.current.previous).not.toBeNull();
+
+    await act(async () => { await result.current.open({ ...DRAFT, proposalId: 99, proposal: { proposalId: 99, items: [] } }); });
+
+    expect(result.current.previous).toBeNull();
   });
 });

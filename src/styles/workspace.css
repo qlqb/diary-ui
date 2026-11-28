@@ -1312,6 +1312,26 @@
 .apply-bar-error { margin: 0; font-size: 13.5px; color: var(--ws-danger); }
 .apply-bar-actions { margin-left: auto; display: flex; gap: 8px; }
 
+/*
+ * (2026-11-29 안5) 일정 탭 계획 초안 바: 제목 줄의 "강도 [많이 ▾]" 셀렉트와 「이전 초안으로」.
+ * 한 줄로 고정한다 — 글 쪽이 줄어들고(말줄임) 버튼은 줄바꿈하지 않는다.
+ */
+.ppb-title-row { display: flex; align-items: center; gap: 10px; margin: 0; }
+.ppb-select { display: inline-flex; align-items: center; gap: 6px; font-size: 13px; font-weight: 600; color: var(--ws-text-dim); }
+.ppb-opt { display: flex; flex-direction: column; gap: 1px; }
+.ppb-opt-label { font-weight: 600; font-size: 13px; }
+.ppb-opt-hint { font-size: 12px; color: var(--ws-text-dim); }
+.ppb-link { border: 0; background: none; padding: 0; color: var(--ws-accent); font-weight: 600; cursor: pointer; text-decoration: underline; font-size: inherit; }
+.ppb-link:disabled { cursor: default; opacity: 0.6; }
+.period-plan-bar.ppb-sel { flex-wrap: nowrap; }
+.ppb-sel .apply-bar-text { flex: 1 1 auto; min-width: 0; }
+.ppb-sel .apply-bar-text > div { min-width: 0; }
+.ppb-sel .ppb-title-row { flex-wrap: nowrap; }
+.ppb-sel .ppb-title-row > span:first-child, .ppb-sel .apply-bar-sub { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.ppb-sel .ppb-select { flex: none; }
+.ppb-sel .apply-bar-error { flex: 0 1 auto; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.ppb-sel .apply-bar-actions { flex: none; flex-wrap: nowrap; }
+
 /* ===================== 기록 ===================== */
 
 .record-row {

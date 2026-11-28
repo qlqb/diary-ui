@@ -1445,13 +1445,15 @@ export const planAPI = {
      * 같은 조건으로 초안 다시 만들기(「이번만 빼기」·되돌리기·「이미 알아요」 뒤). 계획 화면·상담 초안 공통.
      * 기간·강도·범위·지시·지정 자료는 서버가 초안을 만든 요청을 쓴다. 바뀐 것만 보낸다 — 없는 필드는 유지된다.
      * 성공하면 새 초안이 오고 기존 초안은 서버에서 폐기된다. 실패하면 기존 초안은 그대로다.
+     * intensity(LIGHT·NORMAL·HIGH·FOCUSED)를 주면 그 강도로 다시 짠다(일정 탭의 강도 선택). 없으면 저장된 강도 그대로다.
      */
-    redraft: (proposalId, { excludeTopicIds, requestedMaterialIds, requestKey } = {}) =>
+    redraft: (proposalId, { excludeTopicIds, requestedMaterialIds, intensity, requestKey } = {}) =>
         request(`/plans/proposals/${proposalId}/redraft`, {
             method: 'POST',
             body: JSON.stringify({
                 ...(excludeTopicIds !== undefined ? { excludeTopicIds } : {}),
                 ...(requestedMaterialIds !== undefined ? { requestedMaterialIds } : {}),
+                ...(intensity ? { intensity } : {}),
                 ...(requestKey ? { requestKey } : {}),
             }),
         }),
@@ -1463,6 +1465,16 @@ export const planAPI = {
 
     /** 저장된 초안을 다시 읽는다(새로고침·탭 이동 뒤 복구). 모델을 부르지 않는다. */
     loadDraft: (proposalId) => request(`/plans/proposals/${proposalId}/draft`),
+
+    /**
+     * 「이전 초안으로」. 다시 만들기가 대체한 초안(proposalId)을 되살리고 지금 초안(replacingProposalId)을 폐기한다.
+     * 응답은 loadDraft와 같은 모양이다. 대체 관계가 아니거나 이미 확정·폐기·만료됐으면 409 E409_055.
+     */
+    reinstate: (proposalId, replacingProposalId) =>
+        request(`/plans/proposals/${proposalId}/reinstate`, {
+            method: 'POST',
+            body: JSON.stringify({ replacingProposalId }),
+        }),
 
     /**
      * 검토 상태 저장(제목·항목 포함/제외·편집값·답). 실행 데이터를 바꾸지 않는다. version이 낡았으면 409 E409_022 —
