@@ -777,9 +777,10 @@ export default function AiPanel({
         requestedAction: 'CREATE_PERIOD_PLAN',
         sourceMessageId: lastUserMessageIdRef.current,
         /*
-         * (2026-11-28) 예전에는 카드가 전제 목록을 보여 주고 offerMessageId를 실어 "이번 계획에 한해 받아들임"으로 기록했다.
-         * 이제 전제 목록을 보이지 않으므로 offerMessageId를 보내지 않는다 — 보이지 않은 전제를 승인으로 기록하지 않는다.
+         * (2026-11-28) 전제 목록은 이제 보이지 않고 초안도 자동으로 시작하지만, offerMessageId는 그대로 싣는다 — 서버가 그 OFFER의
+         * 전제(AI가 정리한 가정)를 "이번 계획에 한해 받아들임"으로 기록해 계획에 반영한다. 일단 다 되게 하고, 이상하면 그때 막는다.
          */
+        ...(offer.offerMessageId != null ? { offerMessageId: offer.offerMessageId } : {}),
         idempotencyKey: newIdempotencyKey(),
         periodPlan: {
           periodStartDate: offer.periodStartDate,

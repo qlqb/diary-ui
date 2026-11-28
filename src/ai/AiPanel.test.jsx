@@ -78,8 +78,8 @@ describe('기간 계획 OFFER와 강도 선택지', () => {
   }
 
   // (2026-11-28) 예전에는 전제 목록을 보이고 [이 내용으로 계획 초안 만들기]를 눌러야 했다(누르면 offerMessageId로 전제 승인).
-  // 이제 전제 목록 없이, 기간 계획 OFFER가 오면 같은 처리기로 한 번만 바로 초안을 만든다. 보이지 않은 전제는 승인하지 않는다.
-  it('기간 계획 OFFER가 오면 전제 목록 없이 바로 한 번만 초안을 만들고, offerMessageId는 보내지 않는다', async () => {
+  // 이제 전제 목록 없이, 기간 계획 OFFER가 오면 같은 처리기로 한 번만 바로 초안을 만든다. 전제 승인용 offerMessageId는 그대로 싣는다.
+  it('기간 계획 OFFER가 오면 전제 목록 없이 바로 한 번만 초안을 만들고, 전제 승인용 offerMessageId를 싣는다', async () => {
     const user = userEvent.setup();
     conversationAPI.list.mockResolvedValue([]);
     conversationAPI.create.mockResolvedValue({ conversationId: 1 });
@@ -103,7 +103,7 @@ describe('기간 계획 OFFER와 강도 선택지', () => {
 
     await waitFor(() => expect(conversationAPI.sendMessage).toHaveBeenCalledTimes(2));
     expect(conversationAPI.sendMessage.mock.calls[1][1].requestedAction).toBe('CREATE_PERIOD_PLAN');
-    expect(conversationAPI.sendMessage.mock.calls[1][1]).not.toHaveProperty('offerMessageId');
+    expect(conversationAPI.sendMessage.mock.calls[1][1].offerMessageId).toBe(6);
     expect(screen.queryByRole('group', { name: '이 전제로 만들어요' })).not.toBeInTheDocument();
     expect(screen.queryByText(/다르면 누르기 전에/)).not.toBeInTheDocument();
 
