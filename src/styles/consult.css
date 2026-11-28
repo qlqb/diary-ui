@@ -422,19 +422,25 @@
 }
 .consult-evidence > summary::-webkit-details-marker { display: none; }
 .consult-evidence[open] > summary { margin-bottom: 4px; }
-.consult-evidence-summary { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+/* (2026-11-28) 요약이 자리를 다 차지해 "확인한 자료"가 한두 글자 폭으로 눌려 세로로 쪼개졌다. 이름·아이콘은 줄지 않고 요약만 줄어든다. */
+.consult-evidence-icon, .consult-evidence-label { flex: none; white-space: nowrap; }
+.consult-evidence-summary { flex: 1 1 auto; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .consult-evidence[open] { max-height: 260px; overflow-y: auto; }
 .consult-evidence-heading { margin: 6px 0 2px; color: var(--ws-text-dim, #666); font-weight: 600; }
 .consult-evidence-list { list-style: none; margin: 0; padding: 0; display: grid; gap: 4px; }
+/* 자료 한 줄: 종류(원문)·상태(일부만 읽음)는 줄바꿈하지 않는 짧은 꼬리표, 제목은 남은 폭을 쓴다. */
 .consult-evidence-source, .consult-evidence-gaps li {
   display: flex;
   flex-wrap: wrap;
   align-items: center;
   gap: 2px 6px;
+  padding: 3px 0;
 }
+.consult-evidence-source + .consult-evidence-source { border-top: 1px solid var(--ws-border-soft, #eee); }
+.consult-evidence-kind, .consult-evidence-meta { flex: none; white-space: nowrap; }
 .consult-evidence-kind { color: var(--ws-text-dim, #666); }
 .consult-evidence-source.is-used .consult-evidence-kind { color: var(--ws-accent-text, #2d4fbf); font-weight: 600; }
-.consult-evidence-title { word-break: break-all; }
+.consult-evidence-title { flex: 1 1 160px; min-width: 0; overflow-wrap: anywhere; }
 .consult-evidence-meta { color: var(--ws-text-dim, #666); }
 .consult-evidence-reading { display: flex; align-items: center; gap: 6px; color: var(--ws-text-dim, #666); }
 .consult-chip-input { border-style: dashed; }

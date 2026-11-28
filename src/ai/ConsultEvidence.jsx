@@ -68,7 +68,8 @@ export default function ConsultEvidence({ evidence }) {
   return (
     <details className="consult-evidence">
       <summary>
-        <BookOpen size={13} aria-hidden="true" /> 확인한 자료
+        <BookOpen size={13} aria-hidden="true" className="consult-evidence-icon" />
+        <span className="consult-evidence-label">확인한 자료</span>
         {evidence.summary ? <span className="consult-evidence-summary"> · {evidence.summary}</span> : null}
       </summary>
       {used.length > 0 && (
