@@ -6,6 +6,7 @@
  * ★ 고른 답은 자유 입력과 같은 길(conversationAPI.sendMessage)로 간다 — 여기서는 "무엇을 골랐는지"만
  *   위로 올리고, 보내기는 패널이 한다. 고른 라벨이 대화 기록에 내 말로 남는다.
  * ★ 답하지 않을 길을 늘 둔다: 둘 다 아님 / 잘 모르겠어 / 건너뛰기 / 지금까지 얘기로 계획 / 나중에.
+ *   (2026-11-28) 예전에는 이 일곱 버튼을 한 줄에 다 펼쳤다. 이제 "지금까지 얘기로 계획해줘"만 보이고 나머지는 ⋯ 안에 둔다.
  *   "나중에 이어하기"는 아무것도 보내지 않는다. 카드를 접고 조용히 한 줄만 남긴다.
  * ★ 선택지의 뜻(kind)은 서버가 정한다. 답(kind 없음)은 누르면 내 답으로 간다. 입력 안내(INPUT, "시험 날짜 적기")는 답이
  *   아니라서 보내지 않고 입력창만 연다 — 예전에는 "과목명과 날짜 말하기"가 답으로 가서 같은 질문이 되풀이됐다. 자료 찾기
@@ -13,7 +14,7 @@
  */
 
 import { useState } from 'react';
-import { HelpCircle } from 'lucide-react';
+import { HelpCircle, MoreHorizontal } from 'lucide-react';
 import { LOOKUP_TEXT } from './consultLabels.js';
 
 import { Button } from '@mantine/core';
@@ -22,6 +23,7 @@ export default function ConsultQuestionCard({
 }) {
   const [picked, setPicked] = useState(() => new Set());
   const [later, setLater] = useState(false);
+  const [moreOpen, setMoreOpen] = useState(false);
 
   if (!question?.text) return null;
   const allChoices = question.choices ?? [];
@@ -114,33 +116,41 @@ export default function ConsultQuestionCard({
       )}
 
       <div className="consult-question-escape" role="group" aria-label="다르게 답하기">
-        {choices.length > 0 && (
-          <Button variant="default" size="xs" type="button" disabled={disabled}
-            onClick={() => send([], '둘 다 아님')}>
-            둘 다 아님
-          </Button>
-        )}
-        <Button variant="default" size="xs" type="button" disabled={disabled}
-          onClick={() => send([], '잘 모르겠어')}>
-          잘 모르겠어
-        </Button>
-        <Button variant="default" size="xs" type="button" onClick={() => onFocusInput?.()}>
-          직접 말하기
-        </Button>
-        <Button variant="default" size="xs" type="button" disabled={disabled}
-          onClick={() => send([], LOOKUP_TEXT, false, true)}>
-          내 자료에서 찾아봐
-        </Button>
-        <Button variant="default" size="xs" type="button" disabled={disabled}
-          onClick={() => send([], '이 질문은 건너뛸게요.', true)}>
-          이 질문 건너뛰기
-        </Button>
         <Button variant="default" size="xs" type="button" disabled={disabled} onClick={() => onPlanNow?.()}>
           지금까지 얘기로 계획해줘
         </Button>
-        <Button variant="default" size="xs" type="button" onClick={() => setLater(true)}>
-          나중에 이어하기
+        <Button variant="subtle" size="xs" type="button" aria-label="다르게 답하기 더 보기" aria-expanded={moreOpen}
+          onClick={() => setMoreOpen((v) => !v)}>
+          <MoreHorizontal size={14} />
         </Button>
+        {moreOpen && (
+          <span className="consult-question-more">
+            {choices.length > 0 && (
+              <Button variant="default" size="xs" type="button" disabled={disabled}
+                onClick={() => send([], '둘 다 아님')}>
+                둘 다 아님
+              </Button>
+            )}
+            <Button variant="default" size="xs" type="button" disabled={disabled}
+              onClick={() => send([], '잘 모르겠어')}>
+              잘 모르겠어
+            </Button>
+            <Button variant="default" size="xs" type="button" onClick={() => onFocusInput?.()}>
+              직접 말하기
+            </Button>
+            <Button variant="default" size="xs" type="button" disabled={disabled}
+              onClick={() => send([], LOOKUP_TEXT, false, true)}>
+              내 자료에서 찾아봐
+            </Button>
+            <Button variant="default" size="xs" type="button" disabled={disabled}
+              onClick={() => send([], '이 질문은 건너뛸게요.', true)}>
+              이 질문 건너뛰기
+            </Button>
+            <Button variant="default" size="xs" type="button" onClick={() => setLater(true)}>
+              나중에 이어하기
+            </Button>
+          </span>
+        )}
       </div>
     </section>
   );

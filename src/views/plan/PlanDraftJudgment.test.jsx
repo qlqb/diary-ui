@@ -199,31 +199,27 @@ describe('판단 근거 표시', () => {
 });
 
 describe('세 동작', () => {
-  it('V-1 「이미 알아요」는 표식을 저장한 뒤 조각을 다시 만든다', async () => {
+  // (2026-11-28) 예전에는 「이미 알아요」 뒤 조각을 다시 만들었다. 이제 표식만 저장하고 화면에서 바로 뺀다.
+  it('V-1 「이미 알아요」는 표식을 저장하고 그 항목을 화면에서 뺀다 — 조각을 다시 만들지 않는다', async () => {
     await openDraft();
-    const calls = [];
-    topicAPI.updateUserMark.mockImplementation(async (...args) => { calls.push(['mark', ...args]); });
-    planAPI.regenerateItems.mockImplementation(async (...args) => {
-      calls.push(['regenerate', ...args]);
-      return { ...DRAFT, proposalId: 88 };
-    });
+    topicAPI.updateUserMark.mockResolvedValue({});
 
     await userEvent.click(knownButtonFor('자료구조 · ADT와 복잡도'));
 
-    await waitFor(() => expect(calls).toHaveLength(2));
-    expect(calls[0]).toEqual(['mark', 101, 'KNOWN']);
-    expect(calls[1]).toEqual(['regenerate', 77]);
+    await waitFor(() => expect(topicAPI.updateUserMark).toHaveBeenCalledWith(101, 'KNOWN'));
+    await screen.findByText(/다음 계획부터도 이 내용은 건너뛸게요/);
+    expect(planAPI.regenerateItems).not.toHaveBeenCalled();
   });
 
   it('V-2 「이미 알아요」는 판단을 다시 만들지 않는다 — 초안 생성 호출이 늘지 않는다', async () => {
     await openDraft();
     topicAPI.updateUserMark.mockResolvedValue({});
-    planAPI.regenerateItems.mockResolvedValue({ ...DRAFT, proposalId: 88 });
 
     await userEvent.click(knownButtonFor('자료구조 · ADT와 복잡도'));
 
-    await waitFor(() => expect(planAPI.regenerateItems).toHaveBeenCalled());
+    await waitFor(() => expect(topicAPI.updateUserMark).toHaveBeenCalled());
     expect(planAPI.createDraft).toHaveBeenCalledTimes(1);
+    expect(planAPI.regenerateItems).not.toHaveBeenCalled();
   });
 
   it('V-3 「제외」는 아무 호출도 하지 않는다 — 이번 초안에서만 빠진다', async () => {
@@ -273,36 +269,41 @@ describe('세 동작', () => {
 });
 
 describe('되묻기', () => {
-  it('V-6 ASK 응답이면 조각 대신 질문을 보여주고, 답에 topicIds를 실어 다시 요청한다', async () => {
-    planAPI.createDraft.mockResolvedValueOnce(ASK_DRAFT).mockResolvedValueOnce(DRAFT);
+  // (2026-11-28) 예전에는 ASK 응답이면 초안 대신 질문 카드만 보였다. 이제 「건너뛰기」 답(처음 보는 내용)으로 바로 초안을
+  // 만들고, 질문은 초안 위 한 줄로 남긴다.
+  it('V-6 ASK 응답이면 건너뛰기 답(FIRST_TIME)으로 바로 다시 요청해 초안을 보여 주고, 질문은 한 줄로 남긴다', async () => {
+    planAPI.createDraft.mockResolvedValueOnce(ASK_DRAFT).mockResolvedValueOnce(DRAFT).mockResolvedValueOnce(DRAFT);
     render(<PlanCreateView projectTitles={PROJECT_TITLES} hasHistory />);
     await userEvent.click(await screen.findByRole('button', { name: /초안 만들기/ }));
-
-    expect(await screen.findByText(/처음 보는 내용일까요/)).toBeInTheDocument();
-    // 만들어 놓고 묻지 않는다 — 만들어진 계획은 답을 유도한다.
-    expect(screen.queryByRole('button', { name: /계획 확정/ })).not.toBeInTheDocument();
-
-    await userEvent.click(screen.getByRole('button', { name: '이미 익숙해요' }));
-
-    await waitFor(() => expect(planAPI.createDraft).toHaveBeenCalledTimes(2));
-    expect(planAPI.createDraft.mock.calls[1][0]).toMatchObject({
-      familiarityAnswer: 'FAMILIAR',
-      familiarityTopicIds: [102, 104],
-    });
-  });
-
-  it('건너뛰기도 답을 보낸다 — 안 보내면 다음 요청에서 같은 질문을 다시 받는다', async () => {
-    planAPI.createDraft.mockResolvedValueOnce(ASK_DRAFT).mockResolvedValueOnce(DRAFT);
-    render(<PlanCreateView projectTitles={PROJECT_TITLES} hasHistory />);
-    await userEvent.click(await screen.findByRole('button', { name: /초안 만들기/ }));
-    await screen.findByText(/처음 보는 내용일까요/);
-
-    await userEvent.click(screen.getByRole('button', { name: '건너뛰기' }));
 
     await waitFor(() => expect(planAPI.createDraft).toHaveBeenCalledTimes(2));
     expect(planAPI.createDraft.mock.calls[1][0]).toMatchObject({
       familiarityAnswer: 'FIRST_TIME',
       familiarityTopicIds: [102, 104],
     });
+    expect(await screen.findByRole('button', { name: /계획 확정/ })).toBeInTheDocument();
+    expect(screen.getByText(/처음 보는 내용일까요/)).toBeInTheDocument();
+
+    // 다른 답을 고르면 그 답으로 다시 만든다.
+    await userEvent.click(screen.getByRole('button', { name: '이미 익숙해요' }));
+    await waitFor(() => expect(planAPI.createDraft).toHaveBeenCalledTimes(3));
+    expect(planAPI.createDraft.mock.calls[2][0]).toMatchObject({
+      familiarityAnswer: 'FAMILIAR',
+      familiarityTopicIds: [102, 104],
+    });
+  });
+
+  it('같은 질문이 또 오면 자동으로 넘기지 않고 카드로 묻는다 — 건너뛰기도 답을 보낸다', async () => {
+    planAPI.createDraft.mockResolvedValueOnce(ASK_DRAFT).mockResolvedValueOnce(ASK_DRAFT).mockResolvedValueOnce(DRAFT);
+    render(<PlanCreateView projectTitles={PROJECT_TITLES} hasHistory />);
+    await userEvent.click(await screen.findByRole('button', { name: /초안 만들기/ }));
+    await userEvent.click(await screen.findByRole('button', { name: '건너뛰기' }));
+
+    await waitFor(() => expect(planAPI.createDraft).toHaveBeenCalledTimes(3));
+    expect(planAPI.createDraft.mock.calls[2][0]).toMatchObject({
+      familiarityAnswer: 'FIRST_TIME',
+      familiarityTopicIds: [102, 104],
+    });
   });
 });
+

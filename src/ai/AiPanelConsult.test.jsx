@@ -50,6 +50,20 @@ function streamTurn(consult, extra = {}) {
   });
 }
 
+/** (2026-11-28) 질문 카드의 벗어나기 버튼은 "지금까지 얘기로 계획해줘"만 보이고 나머지는 ⋯ 안에 있다. */
+async function openEscapes(user) {
+  const more = await screen.findByRole('button', { name: '다르게 답하기 더 보기' });
+  if (more.getAttribute('aria-expanded') !== 'true') await user.click(more);
+}
+
+/** (2026-11-28) "내가 이해한 내용"은 한 줄 요약으로 접혀 있다 — 펼친다. */
+async function openUnderstanding(user) {
+  const card = await screen.findByRole('region', { name: '내가 이해한 내용' });
+  const head = within(card).getByRole('button', { name: /내가 이해한 내용/ });
+  if (head.getAttribute('aria-expanded') !== 'true') await user.click(head);
+  return card;
+}
+
 async function start(user, props = {}) {
   const view = render(<AiPanel scope={SCOPE} variant="workspace" {...props} />);
   await waitFor(() => expect(conversationAPI.list).toHaveBeenCalled());
@@ -129,6 +143,7 @@ describe('질문 카드', () => {
     streamTurn(null);
     await start(user);
 
+    await openEscapes(user);
     await user.click(await screen.findByRole('button', { name: '이 질문 건너뛰기' }));
     await waitFor(() => expect(conversationAPI.sendMessage).toHaveBeenCalledTimes(2));
     expect(conversationAPI.sendMessage.mock.calls[1][1].answer).toEqual({ questionId: 'q1', choiceIds: [], skipped: true, lookup: false });
@@ -146,6 +161,7 @@ describe('질문 카드', () => {
     streamTurn(null);
     await start(user);
 
+    await openEscapes(user);
     await user.click(await screen.findByRole('button', { name: '둘 다 아님' }));
     await waitFor(() => expect(conversationAPI.sendMessage).toHaveBeenCalledTimes(2));
     expect(conversationAPI.sendMessage.mock.calls[1][1]).toMatchObject({
@@ -177,6 +193,7 @@ describe('질문 카드', () => {
     streamTurn({ question: QUESTION, understanding: [], direction: null });
     await start(user);
 
+    await openEscapes(user);
     await user.click(await screen.findByRole('button', { name: '직접 말하기' }));
     expect(screen.getByRole('textbox')).toHaveFocus();
 
@@ -297,6 +314,21 @@ describe('새로고침 뒤 초안 복구', () => {
 });
 
 describe('내가 이해한 내용', () => {
+  it('(2026-11-28) 처음에는 한 줄 요약으로 접혀 있고 누르면 펼친다', async () => {
+    const user = userEvent.setup();
+    streamTurn({ question: null, understanding: [
+      { id: '41', source: 'MEMORY', text: '평일 저녁에는 알바가 있어요', evidenceType: 'INFERRED', isNew: true },
+      { id: 'b-1', source: 'BRIEF', text: '이번 주는 과제 2번이 먼저예요', evidenceType: 'STATED', isNew: false },
+    ], direction: null });
+    await start(user);
+
+    const card = await screen.findByRole('region', { name: '내가 이해한 내용' });
+    expect(within(card).getByText(/평일 저녁에는 알바가 있어요 외 1개/)).toBeInTheDocument();
+    expect(within(card).queryByRole('button', { name: '조금 달라요' })).not.toBeInTheDocument();
+    await openUnderstanding(user);
+    expect(within(card).getAllByRole('button', { name: '조금 달라요' })).toHaveLength(2);
+  });
+
   const LINES = [
     { id: '41', source: 'MEMORY', text: '평일 저녁에는 알바가 있어요', evidenceType: 'INFERRED', scopeLabel: '전체', isNew: true },
     { id: 'b-1', source: 'BRIEF', text: '이번 주는 과제 2번이 먼저예요', evidenceType: 'STATED', scopeLabel: '자료구조', isNew: false },
@@ -307,7 +339,7 @@ describe('내가 이해한 내용', () => {
     streamTurn({ question: null, understanding: LINES, direction: null });
     await start(user);
 
-    const card = await screen.findByRole('region', { name: '내가 이해한 내용' });
+    const card = await openUnderstanding(user);
     expect(within(card).getByText(/AI 추정 · 확인 전 · 전체 · 이번에 새로 이해함/)).toBeInTheDocument();
     expect(within(card).getByText(/내가 말한 것 · 자료구조/)).toBeInTheDocument();
   });
@@ -320,7 +352,7 @@ describe('내가 이해한 내용', () => {
     streamTurn({ question: null, understanding: LINES, direction: null });
     await start(user, { onDraftStale });
 
-    const card = await screen.findByRole('region', { name: '내가 이해한 내용' });
+    const card = await openUnderstanding(user);
     await user.click(within(card).getAllByRole('button', { name: '조금 달라요' })[0]);
     const edit = within(card).getByRole('textbox', { name: '고친 내용' });
     expect(edit).toHaveValue('평일 저녁에는 알바가 있어요');
@@ -343,7 +375,7 @@ describe('내가 이해한 내용', () => {
     streamTurn({ question: null, understanding: LINES, direction: null });
     await start(user);
 
-    const card = await screen.findByRole('region', { name: '내가 이해한 내용' });
+    const card = await openUnderstanding(user);
     await user.click(within(card).getAllByRole('button', { name: '조금 달라요' })[0]);
     await user.type(within(card).getByRole('textbox', { name: '고친 내용' }), '!');
     await user.click(within(card).getByRole('button', { name: /이렇게 고치기/ }));
@@ -357,7 +389,7 @@ describe('내가 이해한 내용', () => {
     streamTurn({ question: null, understanding: LINES, direction: null });
     await start(user);
 
-    const card = await screen.findByRole('region', { name: '내가 이해한 내용' });
+    const card = await openUnderstanding(user);
     const input = screen.getByPlaceholderText(SCOPE.placeholder);
     await user.type(input, '참고로');
     await user.click(within(card).getAllByRole('button', { name: '조금 달라요' })[1]);
@@ -447,6 +479,26 @@ describe('범위·자료 서랍 버튼', () => {
   });
 });
 
+describe('화면 버튼이 보낸 글 (2026-11-28)', () => {
+  it('send가 붙은 글은 대화를 다 불러온 뒤 입력창을 거치지 않고 바로 보낸다', async () => {
+    streamTurn(null);
+    render(<AiPanel scope={SCOPE} variant="workspace"
+      prefill={{ text: '연결 리스트 이어서 하려고 해. 어디부터 보면 좋을까?', send: true, nonce: 1 }} />);
+
+    await waitFor(() => expect(conversationAPI.sendMessage).toHaveBeenCalledTimes(1));
+    expect(conversationAPI.sendMessage.mock.calls[0][1]).toMatchObject({
+      message: '연결 리스트 이어서 하려고 해. 어디부터 보면 좋을까?', requestedAction: 'AUTO',
+    });
+    expect(screen.getByRole('textbox')).toHaveValue('');
+  });
+
+  it('send가 없는 글(사용자가 덧붙일 글)은 예전처럼 입력창만 채운다', async () => {
+    render(<AiPanel scope={SCOPE} variant="workspace" prefill={{ text: '「언제?」에 답할게요: ', nonce: 2 }} />);
+    await waitFor(() => expect(screen.getByRole('textbox')).toHaveValue('「언제?」에 답할게요: '));
+    expect(conversationAPI.sendMessage).not.toHaveBeenCalled();
+  });
+});
+
 describe('첫머리 질문', () => {
   const OPENING = [
     {
@@ -462,19 +514,26 @@ describe('첫머리 질문', () => {
     },
   ];
 
-  it('대화가 비어 있으면 데이터에서 나온 질문을 보이고, 고른 답을 한 문장으로 입력창에 모은다(보내지 않는다)', async () => {
+  // (2026-11-28) 예전에는 모든 질문에 답해도 입력창에 모으기만 했다. 이제 마지막 답을 고르면 모은 문장을 바로 보낸다.
+  it('대화가 비어 있으면 데이터에서 나온 질문을 보이고, 고른 답을 입력창에 모으다가 다 고르면 한 문장으로 바로 보낸다', async () => {
     consultContextAPI.openingQuestions.mockResolvedValue(OPENING);
+    streamTurn(null);
     const user = userEvent.setup();
     render(<AiPanel scope={SCOPE} variant="workspace" />);
 
     expect(await screen.findByText(/약속 「치과」 14:30~15:30과/)).toBeInTheDocument();
     await user.click(screen.getByRole('button', { name: '약속 쪽으로 갈게요' }));
+    expect(screen.getByRole('textbox')).toHaveValue('「치과」 약속과 「빅데이터」 일정이 겹치는데, 그날은 약속 쪽으로 갈게요.');
+    expect(screen.getByRole('button', { name: '약속 쪽으로 갈게요' })).toHaveAttribute('aria-pressed', 'true');
+    expect(conversationAPI.sendMessage).not.toHaveBeenCalled();
+
     await user.click(screen.getByRole('button', { name: '5시간쯤' }));
 
-    expect(screen.getByRole('textbox')).toHaveValue(
-      '「치과」 약속과 「빅데이터」 일정이 겹치는데, 그날은 약속 쪽으로 갈게요. 이번 주는 공부에 5시간쯤 쓰고 싶어요.');
-    expect(conversationAPI.sendMessage).not.toHaveBeenCalled();
-    expect(screen.getByRole('button', { name: '약속 쪽으로 갈게요' })).toHaveAttribute('aria-pressed', 'true');
+    await waitFor(() => expect(conversationAPI.sendMessage).toHaveBeenCalledTimes(1));
+    expect(conversationAPI.sendMessage.mock.calls[0][1]).toMatchObject({
+      message: '「치과」 약속과 「빅데이터」 일정이 겹치는데, 그날은 약속 쪽으로 갈게요. 이번 주는 공부에 5시간쯤 쓰고 싶어요.',
+    });
+    expect(screen.getByRole('textbox')).toHaveValue('');
   });
 
   it('같은 답을 다시 누르면 그 답을 뺀다', async () => {
@@ -495,15 +554,17 @@ describe('첫머리 질문', () => {
     expect(screen.getByRole('textbox')).toHaveAttribute('placeholder', expect.stringContaining('8시간쯤'));
   });
 
-  it('입력창에서 고쳐 쓴 글은 다음 답을 골라도 지우지 않는다', async () => {
+  it('입력창에서 고쳐 쓴 글은 다음 답을 골라도 지우지 않고 함께 보낸다', async () => {
     consultContextAPI.openingQuestions.mockResolvedValue(OPENING);
+    streamTurn(null);
     const user = userEvent.setup();
     render(<AiPanel scope={SCOPE} variant="workspace" />);
     await user.click(await screen.findByRole('button', { name: '약속 쪽으로 갈게요' }));
     await user.type(screen.getByRole('textbox'), ' 오전엔 피곤해.');
     await user.click(screen.getByRole('button', { name: '5시간쯤' }));
 
-    expect(screen.getByRole('textbox')).toHaveValue(
+    await waitFor(() => expect(conversationAPI.sendMessage).toHaveBeenCalledTimes(1));
+    expect(conversationAPI.sendMessage.mock.calls[0][1].message).toBe(
       '「치과」 약속과 「빅데이터」 일정이 겹치는데, 그날은 약속 쪽으로 갈게요. 이번 주는 공부에 5시간쯤 쓰고 싶어요. 오전엔 피곤해.');
   });
 

@@ -388,8 +388,14 @@ export default function ExecutionRow({
         <div className="exec-row-actions">
           {tray === null && (
             <>
-              <Button size="xs" type="button" disabled={busy} onClick={() => openTray('complete')}>
+              {/* (2026-11-28) 예전에는 [완료]가 "실제로 얼마나 걸렸어요?" 트레이를 먼저 열었다.
+                  가장 자주 누르는 버튼이라, 이제 한 번에 완료하고(시간 미기록) 시간을 적고 싶은
+                  사람만 옆의 [시간 적고 완료]로 같은 트레이를 연다. */}
+              <Button size="xs" type="button" disabled={busy} onClick={() => run('complete', {})}>
                 완료
+              </Button>
+              <Button variant="subtle" size="xs" type="button" disabled={busy} onClick={() => openTray('complete')}>
+                시간 적고 완료
               </Button>
               <Button variant="default" size="xs" type="button" disabled={busy} onClick={() => openTray('partial')}>
                 일부 했어요
@@ -404,11 +410,12 @@ export default function ExecutionRow({
                 이동
               </Button>
               <DeleteButton busy={busy} onDelete={() => run('delete')} />
+              {trayError && <p className="exec-tray-error">{trayError}</p>}
             </>
           )}
 
           {/*
-            완료를 누르면 바로 보내지 않고 여기서 한 번 멈춘다. 실제로 걸린 시간은 끝난
+            [시간 적고 완료]를 눌렀을 때만 여기서 멈춘다. 실제로 걸린 시간은 끝난
             직후가 아니면 다시 물어볼 자리가 없기 때문이다.
 
             입력은 어디까지나 선택이다 — 시간을 모른다고 완료를 막으면, 기록하기 싫은

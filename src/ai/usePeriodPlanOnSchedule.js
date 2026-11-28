@@ -138,9 +138,24 @@ export function usePeriodPlanOnSchedule({ onConfirmed } = {}) {
       setPlan(null);
       onConfirmed?.(result, body.editedItems?.length ?? 0);
     } catch (err) {
-      setError(err.code === 'E409_016'
-        ? '그 사이 일정이 바뀌어 겹치는 항목이 있어요. 「자세히 검토」에서 다시 계산해 확정해 주세요.'
-        : (err.message || '확정하지 못했어요.'));
+      if (err.code !== 'E409_016') {
+        setError(err.message || '확정하지 못했어요.');
+        return;
+      }
+      /*
+       * (2026-11-28) 예전에는 "「자세히 검토」에서 다시 계산해 확정해 주세요"라고만 했다. 이제 이 자리에서 배치를 다시 계산해
+       * 격자 카드를 새 시각으로 바꾸고, 바에서 다시 확정하게 한다. 뺀 항목은 그대로 뺀 채로 둔다. 확정은 여전히 사용자가 누른다.
+       */
+      try {
+        const preview = await schedulePreviewAPI.recompute(plan.draft.proposalId, {});
+        const excludedIds = new Set(plan.cards.filter((c) => c.excluded).map((c) => c.proposalItemId));
+        const cards = periodCardsOf(plan.draft, preview)
+          .map((c) => (excludedIds.has(c.proposalItemId) ? { ...c, excluded: true } : c));
+        setPlan((prev) => (prev && prev.draft === plan.draft ? { ...prev, cards } : prev));
+        setError('그 사이 일정이 바뀌어 겹치는 항목을 다시 배치했어요. 바뀐 시각을 보고 다시 확정해 주세요.');
+      } catch {
+        setError('그 사이 일정이 바뀌어 겹치는 항목이 있어요. 다시 계산하지 못했으니 「자세히 검토」에서 확인해 주세요.');
+      }
     } finally {
       setConfirming(false);
     }

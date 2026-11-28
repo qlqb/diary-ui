@@ -6,6 +6,8 @@
  * 따로 보여 준다. 선택 이유는 모델이 쓴 짧은 한 문장이다.
  *
  * 지시에 쓴 자료 이름이 여럿에 해당하면 고르지 않고 여기서 묻는다 — 필요한 경우에만.
+ * (2026-11-28) 예전에는 그 선택 카드가 늘 펼쳐져 답을 기다렸다. 이제 기본은 "어느 하나를 중심으로 보지 않고 만든 지금 초안"이고,
+ * 접힌 한 줄로만 알린다. 펼치면 골라서 다시 만들 수 있다.
  */
 
 import { useState } from 'react';
@@ -65,7 +67,13 @@ export default function PlanMaterialSelection({ selection, onChooseRequestedMate
         </p>
       )}
 
-      {ambiguities.map((a) => (
+      {!open && ambiguities.length > 0 && (
+        <p className="hint plan-material-selection-ambiguous">
+          {ambiguities.map((a) => `「${a.mention}」`).join(', ')}이(가) 여러 개라 어느 하나를 중심으로 보지 않고 만들었어요. 펼쳐서 고를 수 있어요.
+        </p>
+      )}
+
+      {open && ambiguities.map((a) => (
         <div key={a.mention} className="plan-material-selection-ask" role="group" aria-label="자료 고르기">
           <span>「{a.mention}」이 여러 개예요. 어느 자료를 중심으로 볼까요?</span>
           {a.candidates.map((c) => (

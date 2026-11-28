@@ -56,21 +56,19 @@ export default function PlanDraftOverview({
 
   return (
     <section className="plan-overview" aria-label="초안 요약">
+      {/*
+        (2026-11-28) 예전에는 배지("이전 버전 · 최신 답변 반영 전")와 설명 문장, 달라진 것 줄을 따로 띄웠고 셸의 한 줄 안내에도
+        같은 말이 붙었다. 이제 여기 한 줄만 남긴다.
+      */}
       {(stale || regenerating) && (
-        <div className="plan-overview-stale" role="status">
-          <span className="plan-overview-badge">이전 버전 · 최신 답변 반영 전</span>
-          <span>
-            {regenerating
-              ? `새 초안을 만드는 중이에요${stageLabel ? ` — ${stageLabel}` : ''}. 아래는 이전 버전이에요.`
-              : '이 초안은 최신 답변을 반영하기 전 버전이에요.'}
-          </span>
-          {staleReasons.length > 0 && !regenerating && (
-            <span className="plan-overview-dim">달라진 것: {staleReasons.join(', ')}</span>
-          )}
+        <p className="plan-overview-stale" role="status">
+          {regenerating
+            ? `새 초안을 만드는 중${stageLabel ? ` — ${stageLabel}` : ''} · 아래는 이전 버전`
+            : `최신 답변 반영 전 버전${staleReasons.length > 0 ? ` (${staleReasons.join(', ')})` : ''}`}
           {onRemake && !regenerating && (
-            <Button size="xs" type="button" onClick={onRemake}>다시 만들기</Button>
+            <Button variant="subtle" size="compact-xs" type="button" onClick={onRemake}>다시 만들기</Button>
           )}
-        </div>
+        </p>
       )}
 
       {/* 실제 제안량이 먼저다. 예산은 상한일 뿐이라 작은 글씨로 뒤에 둔다. */}

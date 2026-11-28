@@ -63,9 +63,21 @@ beforeEach(() => {
   schedulePreviewAPI.get.mockResolvedValue(PREVIEW);
 });
 
+/** (2026-11-28) 분량 카드는 항목마다 작은 아이콘 뒤에 접혀 있다 — 열어서 본다. */
+async function openVolume(title) {
+  fireEvent.click(await screen.findByRole('button', { name: `${title} 분량 참고 보기` }));
+}
+
 describe('계획 검토: 분량 3층', () => {
+  it('(2026-11-28) 분량 카드는 처음에 접혀 있고 아이콘만 보인다', async () => {
+    render(<PlanDraftReview draft={DRAFT} todayIso="2026-11-19" />);
+    expect(await screen.findByRole('button', { name: '소켓 서버 과제 분량 참고 보기' })).toBeInTheDocument();
+    expect(screen.queryByRole('group', { name: /분량 확인/ })).not.toBeInTheDocument();
+  });
+
   it('놓인 자리를 물어보고, 분량이 자리보다 크면 사실 → 제안 → 관점을 항목 아래에 보여 준다', async () => {
     render(<PlanDraftReview draft={DRAFT} todayIso="2026-11-19" />);
+    await openVolume('소켓 서버 과제');
 
     expect(await screen.findByText(/3시간으로 잡으셨네요\. 지난 4주 목요일 저녁\(18~24시\)에 이 과목은 평균 1시간 40분이었어요/)).toBeInTheDocument();
     expect(planAPI.slotHistory).toHaveBeenCalledWith([
@@ -81,6 +93,7 @@ describe('계획 검토: 분량 3층', () => {
 
   it('제안을 받으면 그 항목 분량만 고치고 카드가 사라진다. 확정 요청에 고친 분량이 실린다', async () => {
     render(<PlanDraftReview draft={DRAFT} todayIso="2026-11-19" />);
+    await openVolume('소켓 서버 과제');
     fireEvent.click(await screen.findByRole('button', { name: '소켓 서버 과제: 2시간으로 둘게요' }));
 
     expect(screen.queryByRole('group', { name: /분량 확인/ })).not.toBeInTheDocument();
@@ -93,6 +106,7 @@ describe('계획 검토: 분량 3층', () => {
 
   it('그대로 두면 카드를 닫고 분량은 그대로 확정한다(막지 않는다)', async () => {
     render(<PlanDraftReview draft={DRAFT} todayIso="2026-11-19" />);
+    await openVolume('소켓 서버 과제');
     fireEvent.click(await screen.findByRole('button', { name: '소켓 서버 과제: 그대로 둘게요' }));
 
     expect(screen.queryByRole('group', { name: /분량 확인/ })).not.toBeInTheDocument();

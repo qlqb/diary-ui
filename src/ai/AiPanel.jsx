@@ -86,22 +86,28 @@ function consultOf(payload) {
   };
 }
 
+/**
+ * 화면에 그리지 않는 기억 후보.
+ * (2026-11-28) 예전에는 CONFIRM("이 정보, 지금도 맞나요?")·MARK_STALE("다시 확인이 필요할 수 있어요") 카드도 띄웠다.
+ * 답해도 계획에 쓰는 정보가 바뀌지 않는 질문이라 이제 그리지 않는다. 저장이 일어나는 ADD·SUPERSEDE·ARCHIVE만 남긴다.
+ */
+const HIDDEN_CONTEXT_OPERATIONS = new Set(['CONFIRM', 'MARK_STALE']);
+
 function contextSuggestionCopy(operation) {
   switch (operation) {
     case 'ADD':
       return { heading: '새로 기억할 정보가 있어요', primaryLabel: '기억해두기', secondaryLabel: '저장하지 않기' };
     case 'SUPERSEDE':
       return { heading: '전에 알던 것과 달라진 것 같아요', primaryLabel: '새 정보로 바꾸기', secondaryLabel: '그대로 두기' };
-    case 'MARK_STALE':
-      return { heading: '이 정보는 다시 확인이 필요할 수 있어요', primaryLabel: '확인 필요로 표시', secondaryLabel: '계속 사용' };
     case 'ARCHIVE':
       return { heading: '이 정보를 더 이상 쓰지 않을까요?', primaryLabel: '더 이상 사용 안 함', secondaryLabel: '계속 사용' };
-    case 'CONFIRM':
-      return { heading: '이 정보, 지금도 맞나요?', primaryLabel: '지금도 맞아요', secondaryLabel: '그대로 두기' };
     default:
       return { heading: '생활 정보가 달라진 것 같아요', primaryLabel: '기억해두기', secondaryLabel: '저장하지 않기' };
   }
 }
+
+/** 사진만 보낼 때 대신 붙이는 말. */
+const PHOTO_ONLY_TEXT = '이 사진 같이 봐줘';
 
 function newIdempotencyKey() {
   if (typeof crypto !== 'undefined' && crypto.randomUUID) return crypto.randomUUID();
@@ -219,8 +225,13 @@ export default function AiPanel({
   const photoInputRef = useRef(null);
   /** 첨부 메뉴(과목 대화에서만 — 교재 사진 / 일정표). */
   const [attachMenuOpen, setAttachMenuOpen] = useState(false);
-  /** 과목 대화에 붙여넣은 이미지: 교재 사진으로 볼지 일정표로 가져올지 묻는 동안 들고 있다. */
+  /**
+   * 과목 대화에 붙여넣어 교재 사진으로 넣은 이미지. 일정표로 바꿀 수 있게 잠시 들고 있다.
+   * (2026-11-28) 예전에는 붙여넣을 때마다 교재 사진/일정표 중 고르게 했다. 이제 과목 대화는 교재 사진으로 바로 넣고 바꾸는 길을 둔다.
+   */
   const [pastedImage, setPastedImage] = useState(null);
+  /** 사진을 다 읽으면 보낼 차례. (2026-11-28) 예전에는 읽는 중에 보내기를 막고 다시 누르게 했다. */
+  const [queuedSend, setQueuedSend] = useState(false);
   /** 메시지에 붙인 사진 id → 사진 정보(말풍선 아래 칩). */
   const [photoInfo, setPhotoInfo] = useState({});
   const [photoNotice, setPhotoNotice] = useState(null);
@@ -257,12 +268,21 @@ export default function AiPanel({
     writeInputDraft(inputKeyRef.current, text);
   }, []);
 
-  // 화면의 버튼("이어하기", "이 자료로 질문" 등)이 입력창을 대신 채운다. 바로 보내지 않는다 —
-  // 무엇을 물어볼지는 사용자가 마지막으로 확인하고 고칠 수 있어야 한다.
+  /*
+   * 화면의 버튼이 보낸 글. (2026-11-28) 예전에는 모든 버튼("이어하기", "이 자료로 질문" 등)이 입력창만 채웠다.
+   * 이제 의도가 분명한 버튼은 send로 바로 보내고(대화를 불러오는 중이면 끝난 뒤에), 사용자가 덧붙여야 하는 글만 채운다.
+   */
+  const [autoSend, setAutoSend] = useState(null);
+  /** 범위를 바꿔 대화 목록을 불러오는 중. 바로 보내기는 이것이 끝난 뒤에 나간다(불러오기가 대화를 비우기 때문). */
+  const [scopeLoading, setScopeLoading] = useState(false);
   useEffect(() => {
     // focusOnly는 [계속 상담]처럼 대화로 돌아오기만 하는 경우다 — 쓰던 글을 덮어쓰지 않는다.
     if (!prefill?.text && !prefill?.focusOnly) return;
     setView('chat');
+    if (prefill.send && prefill.text) {
+      setAutoSend({ text: prefill.text, nonce: prefill.nonce });
+      return;
+    }
     if (prefill.text) typeInput(prefill.text);
     inputRef.current?.focus();
   }, [prefill, typeInput]);
@@ -425,6 +445,7 @@ export default function AiPanel({
     if (loadedScopeKeyRef.current === scopeKey) return;
     loadedScopeKeyRef.current = scopeKey;
     let cancelled = false;
+    setScopeLoading(true);
 
     (async () => {
       abortControllerRef.current?.abort();
@@ -442,6 +463,8 @@ export default function AiPanel({
         if (list.length > 0) await selectConversation(list[0].conversationId);
       } catch (err) {
         if (!cancelled) setLoadError(err.message || '대화 목록을 불러오지 못했습니다.');
+      } finally {
+        if (!cancelled) setScopeLoading(false);
       }
     })();
 
@@ -527,7 +550,10 @@ export default function AiPanel({
             setMessages((prev) => prev.map((m) =>
               (m.key === streamingKey ? { ...m, content: '', reading: data?.label || '자료를 더 확인하는 중' } : m)));
           } else if (eventName === 'offer.ready') {
-            setCurrentOffer(data?.offerAction ?? { label: '이 내용으로 초안 만들기' });
+            // 방금 도착한 기간 계획 OFFER에만 autoStart를 붙인다 — 되살린 대화의 OFFER는 저절로 만들지 않는다.
+            const action = data?.offerAction;
+            setCurrentOffer(action ? { ...action, autoStart: action.type === 'CREATE_PERIOD_PLAN' }
+              : { label: '이 내용으로 초안 만들기' });
           } else if (eventName === 'proposal.ready') {
             // 카드를 여기서 그리지 않는다 — 초안은 실제 화면으로 넘긴다.
             onProposal?.(data);
@@ -605,18 +631,21 @@ export default function AiPanel({
   };
 
   const handleSend = async () => {
-    const text = inputText.trim();
+    const typed = inputText.trim();
     if (sending) return;
     if (photos.busy) {
-      setPhotoNotice('사진을 다 읽은 뒤에 보낼 수 있어요.');
+      // 읽기가 끝나면 그대로 보낸다(아래 효과). 입력은 그대로 두어 그사이 고칠 수 있다.
+      setQueuedSend(true);
+      setPhotoNotice('사진을 다 읽으면 바로 보낼게요.');
       return;
     }
+    setQueuedSend(false);
     const photoIds = photos.readyIds;
-    if (!text) {
-      // 사진만으로는 보내지 않는다 — 무엇을 볼지는 사용자의 말이어야 한다(그 말로 기억을 만든다).
-      if (photoIds.length > 0) setPhotoNotice('사진에서 무엇을 볼까요? 한 줄 적어 주세요.');
-      return;
-    }
+    /*
+     * (2026-11-28) 예전에는 사진만 보내면 "사진에서 무엇을 볼까요?"라며 막았다. 이제 기본 문장으로 보낸다.
+     */
+    const text = typed || (photoIds.length > 0 ? PHOTO_ONLY_TEXT : '');
+    if (!text) return;
     setPhotoNotice(null);
     typeInput('');
     /*
@@ -645,6 +674,21 @@ export default function AiPanel({
     });
     if (withPhotos && accepted) photos.clearSent(photoIds);
   };
+
+  /** 정해진 글을 바로 보낸다(화면 버튼·첫머리 질문의 마지막 답). 입력창의 글은 건드리지 않는다. */
+  const sendText = async (raw) => {
+    const text = String(raw ?? '').trim();
+    if (!text || sending) return false;
+    return runTurn({ message: text, requestedAction: 'AUTO', idempotencyKey: newIdempotencyKey() },
+      { optimisticUserText: text });
+  };
+
+  useEffect(() => {
+    if (!autoSend || sending || loadingHistory || scopeLoading) return;
+    setAutoSend(null);
+    sendText(autoSend.text);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [autoSend, sending, loadingHistory, scopeLoading]);
 
   /** 말풍선 아래 사진 칩의 원본 열기·지우기. 원본이 지워져도 읽은 글은 남는다. */
   const openPhotoOriginal = async (photoId) => {
@@ -732,8 +776,10 @@ export default function AiPanel({
       await runTurn({
         requestedAction: 'CREATE_PERIOD_PLAN',
         sourceMessageId: lastUserMessageIdRef.current,
-        // 누른 카드의 제안 메시지. 카드가 전제를 보여 줬을 때만 의미가 있고, 없으면 보내지 않는다.
-        ...(offer.offerMessageId != null ? { offerMessageId: offer.offerMessageId } : {}),
+        /*
+         * (2026-11-28) 예전에는 카드가 전제 목록을 보여 주고 offerMessageId를 실어 "이번 계획에 한해 받아들임"으로 기록했다.
+         * 이제 전제 목록을 보이지 않으므로 offerMessageId를 보내지 않는다 — 보이지 않은 전제를 승인으로 기록하지 않는다.
+         */
         idempotencyKey: newIdempotencyKey(),
         periodPlan: {
           periodStartDate: offer.periodStartDate,
@@ -754,6 +800,21 @@ export default function AiPanel({
       idempotencyKey: newIdempotencyKey(),
     });
   };
+
+  /*
+   * (2026-11-28) 예전에는 기간 계획 OFFER가 오면 사용자가 [이 내용으로 계획 초안 만들기]를 눌러야 했다. 초안은 저장되는
+   * 데이터가 아니고 확정은 확인 바에서만 되므로, 이제 방금 도착한 OFFER(autoStart)는 같은 처리기로 바로 초안을 만든다.
+   * OFFER 객체마다 한 번만 — 다시 그려지거나 대화를 되살려도 반복하지 않는다.
+   */
+  const autoStartedOffers = useRef(new WeakSet());
+  useEffect(() => {
+    const offer = currentOffer;
+    if (!offer?.autoStart || !offer.periodStartDate || sending || !activeConversationId) return;
+    if (autoStartedOffers.current.has(offer)) return;
+    autoStartedOffers.current.add(offer);
+    handleCreateProposalFromOffer();
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [currentOffer, sending, activeConversationId]);
 
   /** 강도 선택지처럼 서버가 붙인 짧은 답. 사용자가 직접 친 것과 같은 일반 메시지로 보낸다. */
   const handleQuickReply = async (text) => {
@@ -862,6 +923,13 @@ export default function AiPanel({
   const photos = useConsultPhotos({ conversationId: activeConversationId, ensureConversation, resetKey: photoResetKey });
   const coursePhotos = Boolean(scope.courseId);
 
+  // 사진을 읽는 동안 누른 보내기는 읽기가 끝나면 나간다. 이미 다른 턴이 진행 중이면 그 턴이 끝난 뒤에.
+  useEffect(() => {
+    if (!queuedSend || photos.busy || sending) return;
+    handleSend();
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [queuedSend, photos.busy, sending]);
+
   const handleImageChosen = useCallback(async (file) => {
     if (!file || importing) return;
     setImportError(null);
@@ -897,13 +965,14 @@ export default function AiPanel({
     const file = item.getAsFile();
     if (!file) return;
     event.preventDefault();
-    // 과목 대화에서는 교재 사진일 수도 있다 — 묻는다. 그 밖에는 예전처럼 일정표로 읽는다.
+    // 과목 대화에서는 교재 사진으로 바로 넣고(일정표로 바꿀 수 있다), 그 밖에는 예전처럼 일정표로 읽는다.
     if (coursePhotos) {
+      photos.add([file]);
       setPastedImage(file);
       return;
     }
     handleImageChosen(file);
-  }, [handleImageChosen, coursePhotos]);
+  }, [handleImageChosen, coursePhotos, photos]);
 
   /**
    * 표 검토 창에서 고른 칸만 바로 달력에 넣는다.
@@ -1030,7 +1099,14 @@ export default function AiPanel({
     else if (removed && current.includes(removed)) next = current.replace(removed, added ?? '').replace(/\s{2,}/g, ' ').trim();
     else next = added ? `${current.trimEnd()} ${added}` : current;
     typeInput(next);
+    return next;
   }, [inputText, typeInput]);
+  /** (2026-11-28) 첫머리 질문에 모두 답하면 모은 문장을 바로 보낸다. 예전에는 입력창에 모아 두고 사용자가 보내야 했다. */
+  const completeOpening = useCallback((text) => {
+    typeInput('');
+    sendText(text);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [typeInput, sending]);
 
   const prompts = SUGGESTED_PROMPTS[scope.kind] ?? SUGGESTED_PROMPTS.all;
   const visibleMessages = messages.filter((m) => m.role !== 'ASSISTANT' || m.streaming || m.content);
@@ -1136,9 +1212,10 @@ export default function AiPanel({
               <div className="ai-empty">
                 {wantsOpening && openingQuestions.length > 0 ? (
                   <>
-                    <p className="ai-hint">이번 주를 같이 짜기 전에 몇 가지만 여쭤볼게요. 고른 답은 입력창에 모여요 — 확인하고 보내 주세요.</p>
+                    <p className="ai-hint">이번 주를 같이 짜기 전에 몇 가지만 여쭤볼게요. 다 고르면 바로 보내요.</p>
                     <OpeningQuestions key={`${scopeKey}|${openingQuestions.map((q) => q.id).join(',')}`}
-                      questions={openingQuestions} onCompose={composeOpening} onFocusInput={focusInput} />
+                      questions={openingQuestions} onCompose={composeOpening} onFocusInput={focusInput}
+                      onComplete={completeOpening} />
                   </>
                 ) : (
                   <>
@@ -1228,7 +1305,7 @@ export default function AiPanel({
               />
             ))}
 
-            {contextSuggestions.map((suggestion) => {
+            {contextSuggestions.filter((s) => !HIDDEN_CONTEXT_OPERATIONS.has(s.operation)).map((suggestion) => {
               const copy = contextSuggestionCopy(suggestion.operation);
               const state = contextActionState[suggestion.suggestionId];
               const resolved = state?.status === 'applied' || state?.status === 'dismissed';
@@ -1324,18 +1401,9 @@ export default function AiPanel({
                   </p>
                 )}
                 {/*
-                  이 제안이 전제로 삼은 것(아직 내가 답하지 않은 AI의 정리). 보이지 않는 전제는 버튼으로 승인되지 않는다 —
-                  무엇을 받아들이는지 보고 눌러야 승인이다. 이번 계획에만 해당하고, 다르면 대화로 고쳐 말하면 된다.
+                  (2026-11-28) 예전에는 여기에 "이 전제로 만들어요" 전제 목록과 "다르면 누르기 전에…" 안내를 보였다. 이제 없앤다 —
+                  기간 계획 OFFER는 도착하면 바로 초안을 만들고, 확정은 검토 화면의 확인 바에서만 한다.
                 */}
-                {(currentOffer.premises ?? []).length > 0 && (
-                  <div className="ai-offer-premises" role="group" aria-label="이 전제로 만들어요">
-                    <p className="ai-hint">이 전제로 만들어요. 버튼을 누르면 이번 계획에 한해 받아들인 것으로 기록돼요.</p>
-                    <ul>
-                      {currentOffer.premises.map((premise) => <li key={premise.id}>{premise.text}</li>)}
-                    </ul>
-                    <p className="ai-hint">다르면 누르기 전에 대화로 고쳐 말해 주세요.</p>
-                  </div>
-                )}
                 <Button type="button" className="ai-offer-btn" onClick={handleCreateProposalFromOffer}>
                   {currentOffer.label || '이 내용으로 초안 만들기'}
                 </Button>
@@ -1395,18 +1463,20 @@ export default function AiPanel({
             onTopic={photos.setTopic}
           />
           {pastedImage && (
-            <div className="ai-paste-choice" role="group" aria-label="붙여넣은 이미지">
-              <span>붙여넣은 이미지를 어떻게 할까요?</span>
-              <Button variant="default" size="xs" type="button"
-                onClick={() => { photos.add([pastedImage]); setPastedImage(null); }}>
-                교재 사진으로 보기
+            <p className="ai-paste-choice hint" role="group" aria-label="붙여넣은 이미지">
+              붙여넣은 이미지를 교재 사진으로 넣었어요.
+              <Button variant="subtle" size="compact-xs" type="button"
+                onClick={() => {
+                  const file = pastedImage;
+                  const added = photos.items.find((it) => it.file === file);
+                  if (added) photos.remove(added.localId);
+                  setPastedImage(null);
+                  handleImageChosen(file);
+                }}>
+                일정표로 가져오기로 바꾸기
               </Button>
-              <Button variant="default" size="xs" type="button"
-                onClick={() => { handleImageChosen(pastedImage); setPastedImage(null); }}>
-                일정표로 가져오기
-              </Button>
-              <Button variant="default" size="xs" type="button" onClick={() => setPastedImage(null)}>취소</Button>
-            </div>
+              <Button variant="subtle" size="compact-xs" type="button" aria-label="안내 닫기" onClick={() => setPastedImage(null)}>×</Button>
+            </p>
           )}
 
           <footer className="ai-panel-foot">

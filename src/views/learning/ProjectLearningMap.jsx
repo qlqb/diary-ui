@@ -377,7 +377,7 @@ export default function ProjectLearningMap({
                     .map((id) => ({ topicId: id, title: topicById.get(id)?.title }))}
                   topic={selectedTopic}
                   onProgressChanged={async () => { await load(); await onChanged?.(); }}
-                  onStartTutor={onAsk ? (topic) => onAsk(`${topic.title}에 대해 알려줘.`) : undefined}
+                  onStartTutor={onAsk ? (topic) => onAsk(`${topic.title}에 대해 알려줘.`, { send: true }) : undefined}
                 />
                 <StructureEditor
                   key={selectedTopic.topicId}

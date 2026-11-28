@@ -71,9 +71,25 @@ describe('ExecutionRow - 걸린 점(선택)', () => {
     });
   });
 
-  it('완료에서도 어떻게 했는지는 접혀 있고 쓰지 않아도 완료된다', async () => {
+  // (2026-11-28) [완료]는 한 번에 끝난다. 시간·걸린 점 트레이는 [시간 적고 완료]로 연다.
+  it('[완료] 한 번이면 트레이 없이 바로 완료가 기록된다', async () => {
     const { onAction, user } = setup();
     await user.click(screen.getByRole('button', { name: '완료' }));
+    expect(onAction).toHaveBeenCalledWith('complete', ITEM, {});
+    expect(screen.queryByText('실제로 얼마나 걸렸어요?')).not.toBeInTheDocument();
+  });
+
+  it('[시간 적고 완료]로 연 트레이에서 적은 시간이 함께 간다', async () => {
+    const { onAction, user } = setup();
+    await user.click(screen.getByRole('button', { name: '시간 적고 완료' }));
+    await user.type(screen.getByLabelText('실제 걸린 시간(분)'), '35');
+    await user.click(screen.getByRole('button', { name: '완료 기록' }));
+    expect(onAction).toHaveBeenCalledWith('complete', ITEM, { actualMinutes: 35 });
+  });
+
+  it('완료에서도 어떻게 했는지는 접혀 있고 쓰지 않아도 완료된다', async () => {
+    const { onAction, user } = setup();
+    await user.click(screen.getByRole('button', { name: '시간 적고 완료' }));
     expect(screen.queryByRole('group', { name: '어떻게 했나요 (선택)' })).not.toBeInTheDocument();
     await user.click(screen.getByRole('button', { name: '모르겠어요' }));
     expect(onAction).toHaveBeenCalledWith('complete', ITEM, {});
@@ -91,7 +107,7 @@ describe('ExecutionRow - 걸린 점(선택)', () => {
 
   it('완료: 걸린 점은 접혀 있고, 펼쳐 고르면 함께 간다', async () => {
     const { onAction, user } = setup();
-    await user.click(screen.getByRole('button', { name: '완료' }));
+    await user.click(screen.getByRole('button', { name: '시간 적고 완료' }));
     expect(screen.queryByRole('group', { name: '걸린 점이 있었다면 (선택)' })).not.toBeInTheDocument();
 
     await user.click(screen.getByRole('button', { name: '어떻게 했는지·걸린 점 남기기 (선택)' }));
@@ -113,7 +129,7 @@ describe('ExecutionRow - 걸린 점(선택)', () => {
 
   it('완료 기록에서 시간을 비우면 "시간 미기록"이 된다고 말한다 — 계획 시간으로 채우지 않는다', async () => {
     const { user } = setup();
-    await user.click(screen.getByRole('button', { name: '완료' }));
+    await user.click(screen.getByRole('button', { name: '시간 적고 완료' }));
     expect(screen.getByText(/비워 두면 "시간 미기록"이에요/)).toBeInTheDocument();
     expect(screen.getByLabelText('실제 걸린 시간(분)')).toHaveValue(null);
   });

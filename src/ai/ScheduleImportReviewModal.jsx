@@ -16,6 +16,9 @@
  *
  * 근무 칸마다 체크를 두고, [추가]를 누르면 체크한 칸만 바로 달력에 들어간다(패널에서 후보를
  * 하나씩 다시 적용하지 않는다). 기본은 전부 체크다.
+ *
+ * (2026-11-28) 예전에는 모르는 코드의 시간을 다 적어야 [추가]가 눌렸다. 이제 적지 않은 코드의 칸은 빼고 나머지를 넣고,
+ * 몇 칸을 뺐는지 말한다.
  */
 
 import { useMemo, useState } from 'react';
@@ -74,16 +77,26 @@ export default function ScheduleImportReviewModal({
     )];
   }, [selected, skipped]);
 
-  /** 체크한 근무 칸의 위치. 휴무 칸은 넣을 것이 없으니 고를 수 없다. */
+  /** 시간을 적은 모르는 코드. 적지 않은 코드의 칸은 넣지 않는다. */
+  const answeredCodes = useMemo(
+    () => new Set(askingCodes.filter((code) => (legendOverrides[code] ?? '').trim())),
+    [askingCodes, legendOverrides],
+  );
+  const isUnanswered = (c) => c.kind === 'UNRESOLVED' && !answeredCodes.has(c.raw);
+
+  /** 체크한 근무 칸의 위치. 휴무 칸은 넣을 것이 없으니 고를 수 없다. 시간을 모르는 칸도 뺀다. */
   const selectedOffsets = useMemo(() => {
     if (!selected || selected.rowInvalid) return [];
-    return selected.cells.map((c, i) => (c.kind !== 'OFF' && !skipped.has(i) ? i : null))
+    return selected.cells.map((c, i) => (c.kind !== 'OFF' && !skipped.has(i) && !isUnanswered(c) ? i : null))
       .filter((i) => i != null);
-  }, [selected, skipped]);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [selected, skipped, answeredCodes]);
+  /** 시간을 몰라 빼는 칸 수. */
+  const unknownSkipCount = !selected || selected.rowInvalid ? 0
+    : selected.cells.filter((c, i) => !skipped.has(i) && isUnanswered(c)).length;
 
-  const answered = askingCodes.every((code) => (legendOverrides[code] ?? '').trim());
   const canSubmit = selected && !selected.rowInvalid && startDate && title.trim()
-    && answered && selectedOffsets.length > 0 && !submitting;
+    && selectedOffsets.length > 0 && !submitting;
 
   const submit = async () => {
     setSubmitting(true);
@@ -98,7 +111,7 @@ export default function ScheduleImportReviewModal({
         title: title.trim(),
         selectedOffsets,
         legendOverrides: Object.fromEntries(
-          askingCodes.map((code) => [code, legendOverrides[code].trim()]),
+          [...answeredCodes].map((code) => [code, legendOverrides[code].trim()]),
         ),
       });
     } catch (err) {
@@ -160,7 +173,7 @@ export default function ScheduleImportReviewModal({
         {askingCodes.length > 0 && (
           <div className="schedule-import-codes">
             <p className="schedule-import-note">
-              표에 뜻이 적혀 있지 않은 표기가 있습니다. 몇 시인지 알려주시면 같이 넣을게요.
+              표에 뜻이 적혀 있지 않은 표기가 있습니다. 몇 시인지 알려주시면 같이 넣고, 비워 두면 그 칸은 빼고 넣어요.
             </p>
             {askingCodes.map((code) => (
               <label key={code} className="inline-field">
@@ -199,6 +212,9 @@ export default function ScheduleImportReviewModal({
         )}
 
         {error && <p className="ai-error">{error}</p>}
+        {unknownSkipCount > 0 && (
+          <p className="schedule-import-note" role="status">시간을 모르는 {unknownSkipCount}칸은 빼고 넣어요.</p>
+        )}
 
         <div className="schedule-import-actions">
           <Button variant="default" size="xs" type="button" onClick={onCancel} disabled={submitting}>

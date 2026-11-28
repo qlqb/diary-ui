@@ -14,7 +14,7 @@
  * ★ 다시 만드는 동안에도 이전 초안을 "이전 버전"으로 계속 보여 준다. 빈 화면으로 기다리게 하지 않는다.
  */
 
-import { useMemo, useState } from 'react';
+import { useMemo } from 'react';
 import { ArrowRight, Loader2 } from 'lucide-react';
 import { PLAN_PANE_STATE_LABEL } from '../../ai/consultLabels.js';
 import { toIsoDate } from '../../lib/planTime.js';
@@ -26,7 +26,6 @@ export default function ConsultPlanPane({
   onOpenSource, onOpenSchedule, onOpenPlan, onConfirmed, onAsk, onFocusChat,
 }) {
   const todayIso = useMemo(() => toIsoDate(new Date()), []);
-  const [notice, setNotice] = useState(null);
 
   const {
     draft, stale, staleReasons, regenerating, stageLabel, error, outcome, applied, regenerate, discard, markApplied,
@@ -42,15 +41,9 @@ export default function ConsultPlanPane({
   else if (draft) state = 'DRAFT';
   else if (applied) state = 'APPLIED';
 
-  const redraftable = Boolean(draft?.requestContext?.redraftable) && draft?.proposalId != null;
-  const excludedTopics = draft?.requestContext?.excludedTopics ?? [];
-
-  const excludeThisTime = async (topicId, title) => {
-    if (topicId == null) return;
-    const ids = excludedTopics.map((e) => e.topicId);
-    const ok = await regenerate({ excludeTopicIds: ids.includes(topicId) ? ids : [...ids, topicId] });
-    if (ok) setNotice({ message: `「${title}」은(는) 이번 계획에서만 뺐어요. 다음 계획에는 다시 후보로 돌아와요.` });
-  };
+  /*
+   * (2026-11-28) 예전에는 「이번만 빼기」가 제외 목록을 바꿔 초안 전체를 다시 만들었다. 이제는 검토 화면이 바로 뺀다.
+   */
 
   return (
     <div className="consult-plan">
@@ -97,7 +90,6 @@ export default function ConsultPlanPane({
       )}
 
       {error && <p className="error-text" role="alert">{error}</p>}
-      {notice && <p className="plan-toast" role="status">{notice.message}</p>}
 
       {applied && !draft && (
         <section className="consult-applied" aria-label="적용된 계획">
@@ -127,9 +119,6 @@ export default function ConsultPlanPane({
           discardLabel="이 초안 버리기"
           onOpenSchedule={onOpenSchedule}
           onOpenSource={onOpenSource}
-          onExcludeThisTime={redraftable ? excludeThisTime : null}
-          onRedraft={redraftable ? () => regenerate({}) : null}
-          onNotify={setNotice}
           busy={regenerating}
           confirmBlockedReason={regenerating ? '초안을 다시 만드는 중이에요' : null}
           stale={stale}

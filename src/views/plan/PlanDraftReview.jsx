@@ -91,7 +91,7 @@ function restoreReview(draft, initialReview) {
 
 export default function PlanDraftReview({
   draft, projectTitles = {}, todayIso, onConfirmed, onDiscard, discardLabel = '다시 만들기', onOpenSchedule,
-  onOpenSource, onExcludeThisTime = null, onRedraft = null, onNotify = null,
+  onOpenSource,
   busy = false, confirmBlockedReason = null, onChooseRequestedMaterial = null, initialReview = null,
   onReviewStateChange = null,
   /*
@@ -517,63 +517,64 @@ export default function PlanDraftReview({
   }, [proposalId, regenerating]);
 
   /**
-   * 「이미 알아요」. 표식을 저장하고 조각을 다시 만든다.
-   *
-   * 확인 다이얼로그를 두지 않는다 — 되돌리기가 한 번에 되는 동작에 확인을 붙이면 그 확인이
-   * 오히려 "되돌릴 수 없는 일"이라는 신호가 된다. 되돌리기는 토스트에 둔다.
+   * 같은 주제의 항목을 화면에서 뺀다/되돌린다. 체크를 푸는 것과 같은 동작이다 — 확정할 때 제외 목록으로만 간다.
    */
-  const redraftableDraft = Boolean(current?.requestContext?.redraftable);
-  const markKnown = useCallback(async (topicId) => {
-    if (topicId == null || regenerating) return;
+  const setTopicExcluded = useCallback((ids, on) => {
+    setExcluded((prev) => {
+      const next = new Set(prev);
+      ids.forEach((id) => { if (on) next.add(id); else next.delete(id); });
+      return next;
+    });
+  }, []);
+  const idsForTopic = useCallback((topicId, item) => {
+    const all = current?.proposal?.items ?? [];
+    const same = topicId == null ? [] : all.filter((i) => (topicIdOf ? topicIdOf(i) : i.topicId) === topicId)
+      .map((i) => i.proposalItemId);
+    return same.length > 0 ? same : [item.proposalItemId];
+  }, [current, topicIdOf]);
+
+  /**
+   * 「이번만 빼기」.
+   *
+   * (2026-11-28) 예전에는 그 주제를 제외 목록에 넣고 모델로 초안 전체를 다시 만들었다. 그동안 확정이 막히고, 실패하면
+   * 확정이 잠겼다. 이제 화면에서 바로 뺀다(체크 해제와 같다) — 모델 호출도, 확정 잠금도 없다. 전체를 다시 만들고
+   * 싶으면 ⋯ 안의 [초안 다시 만들기]를 쓴다.
+   */
+  const skipThisTime = useCallback((topicId, item) => {
+    const ids = idsForTopic(topicId, item);
+    setTopicExcluded(ids, true);
+    setToast({
+      message: `「${item.title}」은(는) 이번 계획에서 뺐어요.`,
+      undo: () => setTopicExcluded(ids, false),
+    });
+  }, [idsForTopic, setTopicExcluded]);
+
+  /**
+   * 「이미 알아요」. 표식을 저장하고(다음 계획부터도 건너뛴다) 이 초안에서는 화면에서 바로 뺀다.
+   *
+   * (2026-11-28) 예전에는 표식 저장 뒤 초안 전체를 다시 만들고, 다시 만들기가 실패하면 확정을 잠갔다. 이제 다시 만들지
+   * 않는다 — 같은 주제 항목을 체크 해제할 뿐이라 옛 내용이 확정에 섞일 일이 없다.
+   */
+  const markKnown = useCallback(async (topicId, item) => {
+    if (topicId == null) return;
     try {
       await topicAPI.updateUserMark(topicId, 'KNOWN');
     } catch (err) {
       setError(err.message || '표시를 저장하지 못했습니다.');
       return;
     }
-    /*
-     * 어느 경로로 다시 만드는가는 서버의 저장 계약(requestContext.redraftable = 원래 요청이 저장돼 있다)이 정한다 — 전략이
-     * 있는지로 가르지 않는다. 새 운영 경로의 초안은 전략을 항상 갖고 있어서, 그 기준으로는 옛 조각 재생성으로 빠져
-     * 지시·과목 범위·상담 합의·기존 항목 조정이 전부 사라졌다(2026-09-17 지시서 §4).
-     */
-    const commonPath = redraftableDraft && Boolean(onRedraft);
-    if (commonPath || !strategy) {
-      /*
-       * 같은 조건으로 초안을 다시 만든다(계획 화면·상담 초안 공통, 서버가 원래 요청·합의·기존 항목을 그대로 쓴다). 표식은
-       * 다음 계획에도 남는다(「이번만 빼기」와 다르다). 요청이 저장되지 않은 옛 초안(전략 없음)도 이 경로다 — 조각만
-       * 다시 만들 판단이 없다.
-       *
-       * 안내와 되돌리기는 호출부(onNotify)에 맡긴다. 새 초안이 오면 이 컴포넌트는 key가 바뀌어 다시
-       * 만들어지므로, 여기 둔 토스트는 초안이 도착하는 순간 사라져 되돌릴 수 없게 된다.
-       * 다시 만들기가 실패하면 호출부가 확정을 막고 다시 만들기·표시 되돌리기를 준다 — 옛 초안이 방금 표시한 내용을
-       * 담은 채 확정되지 않게.
-       */
-      const note = {
-        message: '다음 계획부터도 이 내용은 건너뛸게요',
-        undo: async () => {
-          await topicAPI.updateUserMark(topicId, null);
-          if (onRedraft) {
-            const ok = await onRedraft(null);
-            if (ok) onNotify?.({ message: '「이미 알아요」 표시를 지우고 다시 만들었어요' });
-          }
-        },
-      };
-      if (!onRedraft) {
-        (onNotify ?? setToast)({ message: '표시는 저장했어요. 이 초안에는 반영되지 않았으니 새로 만들어 주세요.' });
-        return;
-      }
-      const ok = await onRedraft(note);
-      if (ok) (onNotify ?? setToast)(note);
-      return;
-    }
-    await regenerate({
+    const ids = item ? idsForTopic(topicId, item) : [];
+    setTopicExcluded(ids, true);
+    setToast({
       message: '다음 계획부터도 이 내용은 건너뛸게요',
       undo: async () => {
-        await topicAPI.updateUserMark(topicId, null);
-        await regenerate(null);
+        setTopicExcluded(ids, false);
+        try { await topicAPI.updateUserMark(topicId, null); } catch (err) {
+          setError(err.message || '표시를 지우지 못했습니다.');
+        }
       },
     });
-  }, [regenerate, regenerating, strategy, onRedraft, onNotify, redraftableDraft]);
+  }, [idsForTopic, setTopicExcluded]);
 
   /*
    * 계획 기간 안에 못 넣은 항목 묶음. 긴 계획(8일 이상)은 첫 7일만 미리 계산하고 나머지는 해당 주에 배치하므로 묶음을 띄우지
@@ -690,6 +691,7 @@ export default function PlanDraftReview({
    * 화면이 사유를 지어내지 않는다. 예전 서버의 초안에는 이 필드가 없고, 그때는 아무것도 그리지 않는다.
    */
   const intentWarnings = (current?.scopeReport?.intentWarnings ?? []).filter((w) => w && w.message);
+  const checkCount = whyAlerts.length + intentWarnings.length;
 
   if (!draft) return null;
 
@@ -749,25 +751,9 @@ export default function PlanDraftReview({
         {/* 한 계획에 다 담지 못했다는 사실은 요약에 남긴다. 남는 시간의 추정 근거는 설명이라 아래로 보낸다. */}
         <PlanSummary cappedByItemLimit={current.targetCappedByItemLimit} uncoveredMinutes={current.uncoveredMinutes} />
         {/*
-          설명은 접혀 있어도, 확인이 필요한 사실은 여기서 한 줄로 알린다 — 접어 둔 탓에 모르고 확정하지 않게.
+          (2026-11-28) 예전에는 확인이 필요한 사실(whyAlerts·intentWarnings)을 「확인 필요」 배지 줄로 여기 띄웠다. 이제
+          「왜 이렇게 짰나요?」 머리에 개수만 붙이고, 내용은 그 안에서 본다.
         */}
-        {whyAlerts.length > 0 && (
-          <p className="plan-overview-warn plan-why-alert" role="status">
-            <span className="plan-overview-badge">확인 필요</span>
-            {' '}{whyAlerts.join(' · ')}
-            {' '}
-            <Button variant="default" size="xs" type="button" onClick={showWhy}>이유 보기</Button>
-          </p>
-        )}
-        {intentWarnings.length > 0 && (
-          <ul className="plan-intent-warnings" aria-label="내 말이 다 반영됐는지 확인이 필요한 것">
-            {intentWarnings.map((w) => (
-              <li key={`${w.code}-${w.message}`} className="plan-overview-warn">
-                <span className="plan-overview-badge">확인 필요</span> {w.message}
-              </li>
-            ))}
-          </ul>
-        )}
         {/*
           아직 분석이 끝나지 않은 자료. 이 초안은 그 내용을 보지 못했다 — 계획을 막지 않고 짧게 말한다.
           분석이 끝나도 이 초안을 자동으로 다시 쓰지 않는다. 다시 만들기는 사용자의 선택이다.
@@ -905,7 +891,7 @@ export default function PlanDraftReview({
           volumeFactOf={volumeFactOf}
           afterLabelOf={afterLabelOf}
           onKeepVolume={keepVolume}
-          onExcludeThisTime={onExcludeThisTime}
+          onSkipThisTime={skipThisTime}
           detailOpen={detailOpen}
           onToggleDetail={(proposalItemId) => setDetailOpen((prev) => {
             const next = new Set(prev);
@@ -950,10 +936,23 @@ export default function PlanDraftReview({
             {whyOpen ? <ChevronDown size={14} /> : <ChevronRight size={14} />}
             <span className="plan-group-title">왜 이렇게 짰나요?</span>
           </button>
+          {checkCount > 0 && <span className="plan-why-count">확인할 것 {checkCount}개</span>}
           <span className="plan-group-meta">판단 · 말한 범위 · 참고한 정보</span>
         </div>
         {whyOpen && (
           <div className="plan-why-body">
+            {whyAlerts.length > 0 && (
+              <ul className="plan-why-alerts" aria-label="확인할 것">
+                {whyAlerts.map((a) => <li key={a} className="plan-overview-warn">{a}</li>)}
+              </ul>
+            )}
+            {intentWarnings.length > 0 && (
+              <ul className="plan-intent-warnings" aria-label="내 말이 다 반영됐는지 확인이 필요한 것">
+                {intentWarnings.map((w) => (
+                  <li key={`${w.code}-${w.message}`} className="plan-overview-warn">{w.message}</li>
+                ))}
+              </ul>
+            )}
             <PlanOverviewDetails draft={current} projectTitles={projectTitles} />
             <PlanSummary confidence={previewFailed ? null : current.availabilityConfidenceSummary} />
             {/* 예전 서버가 이유를 보내면 그대로 보여준다. 새 서버는 예산을 직접 계산하므로 비어 있다. */}
@@ -999,7 +998,7 @@ export default function PlanDraftReview({
       */}
       <div className="plan-draft-actions plan-confirm-bar">
         <span className="plan-confirm-total">{selectedItems.length}개 · {formatMinutes(selectedMinutes)}</span>
-        {(onDiscard || strategy) && (
+        {(onDiscard || strategy || onRemake) && (
           <span className="plan-more">
             <Button variant="default" size="xs" type="button" aria-label="다른 동작" aria-expanded={moreOpen}
               onClick={() => setMoreOpen((v) => !v)}>
@@ -1011,6 +1010,13 @@ export default function PlanDraftReview({
                   <Button variant="default" size="xs" type="button" disabled={regenerating}
                     onClick={() => { setMoreOpen(false); regenerate({ message: '판단은 그대로 두고 실행 방법만 다시 만들었어요' }); }}>
                     {regenerating ? '다시 만드는 중…' : '실행 방법 다시 제안'}
+                  </Button>
+                )}
+                {/* (2026-11-28) 「이번만 빼기」가 더는 초안을 다시 만들지 않으므로, 전체를 다시 만드는 길은 여기 따로 둔다. */}
+                {onRemake && (
+                  <Button variant="default" size="xs" type="button" disabled={remaking || busy}
+                    onClick={() => { setMoreOpen(false); onRemake(); }}>
+                    {remaking ? '다시 만드는 중…' : '초안 다시 만들기'}
                   </Button>
                 )}
                 {onDiscard && (
@@ -1067,7 +1073,7 @@ function PlanDraftGroup({
   group, excluded, collapsed, placedById, unplacedById, previewLoaded, onToggleCollapse, onToggleItem, onToggleGroup,
   treatmentByTopic, classAtByCourse, onMarkKnown, busy, provenance, provenanceLoading, provenanceError,
   onReloadProvenance, evidenceByItem, onOpenSource, projectTitles,
-  onExcludeThisTime = null, detailAll = false, detailOpen = new Set(), onToggleDetail = null, topicIdOf = null,
+  onSkipThisTime = null, detailAll = false, detailOpen = new Set(), onToggleDetail = null, topicIdOf = null,
   minutesOf = (item) => item.expectedMinutes || 0, minutesEdits = new Map(), minutesOpen = new Set(),
   onToggleMinutes = null, onEditMinutes = null, volumeFactOf = null, onKeepVolume = null, afterLabelOf = null,
 }) {
@@ -1086,8 +1092,6 @@ function PlanDraftGroup({
     else next.add(id);
     return next;
   });
-  /** 「빼기」를 누른 항목. 이번만 뺄지 앞으로도 건너뛸지는 그다음에 고른다 — 무게가 다른 두 동작이다. */
-  const [removeAsk, setRemoveAsk] = useState(null);
 
   return (
     <div className="plan-group">
@@ -1113,7 +1117,7 @@ function PlanDraftGroup({
             const unplaced = unplacedById.get(id);
             const later = !placed && !unplaced && previewLoaded && item.placementType === 'UNSCHEDULED';
             const canKnown = topicId != null && Boolean(onMarkKnown);
-            const canSkip = topicId != null && Boolean(onExcludeThisTime);
+            const canSkip = Boolean(onSkipThisTime) && !excluded.has(id);
             /*
               날짜는 targetDate가 아니라 placementType으로 판단한다. 제안의 targetDate는 서버가
               요청 기간의 시작일로 강제하는 값이라 미배치 항목에도 값이 들어 있다.
@@ -1216,26 +1220,21 @@ function PlanDraftGroup({
 
               <span className="plan-item-actions">
                 {/*
-                  빼는 길은 둘이고 무게가 다르다. 「이번만 빼기」는 이 요청에서만 후보에서 빼고 표식을 남기지 않는다.
-                  「이미 알아요」는 표식을 저장해 다음 계획에서도 건너뛴다. 둘 다 되면 「빼기」 하나로 묶고 누른 뒤에 고른다.
+                  빼는 길은 둘이고 무게가 다르다. 「이번만 빼기」는 이 초안에서만 뺀다(체크 해제와 같다).
+                  「이미 알아요」는 표식을 저장해 다음 계획에서도 건너뛴다.
+                  (2026-11-28) 예전에는 [빼기]를 누른 뒤 둘 중 하나를 다시 고르게 했다. 이제 [이번만 빼기]가 기본으로
+                  바로 보이고, 「이미 알아요」는 옆의 보조 동작이다.
                 */}
-                {canKnown && canSkip && (
-                  <Button variant="default" size="xs" type="button" disabled={busy}
-                    aria-expanded={removeAsk === id}
-                    onClick={() => setRemoveAsk(removeAsk === id ? null : id)}>
-                    빼기
-                  </Button>
-                )}
-                {canKnown && !canSkip && (
-                  <Button variant="default" size="xs" type="button" className="plan-item-known" disabled={busy}
-                    onClick={() => onMarkKnown(topicId)}>
-                    이미 알아요
-                  </Button>
-                )}
-                {canSkip && !canKnown && (
-                  <Button variant="default" size="xs" type="button" disabled={busy}
-                    onClick={() => onExcludeThisTime(topicId, item.title)}>
+                {canSkip && (
+                  <Button variant="default" size="xs" type="button"
+                    onClick={() => onSkipThisTime(topicId, item)}>
                     이번만 빼기
+                  </Button>
+                )}
+                {canKnown && (
+                  <Button variant="subtle" size="xs" type="button" className="plan-item-known" disabled={busy}
+                    onClick={() => onMarkKnown(topicId, item)}>
+                    이미 알아요
                   </Button>
                 )}
                 {onEditMinutes && onToggleMinutes && (
@@ -1253,24 +1252,6 @@ function PlanDraftGroup({
                   </Button>
                 )}
               </span>
-              {canKnown && canSkip && removeAsk === id && (
-                <div className="plan-item-remove" role="group" aria-label={`${item.title} 빼는 방법`}>
-                  <p>
-                    <Button variant="default" size="xs" type="button" disabled={busy}
-                      onClick={() => { setRemoveAsk(null); onExcludeThisTime(topicId, item.title); }}>
-                      이번만 빼기
-                    </Button>
-                    <span className="view-dim">다음 계획에는 다시 후보로 돌아와요</span>
-                  </p>
-                  <p>
-                    <Button variant="default" size="xs" type="button" className="plan-item-known" disabled={busy}
-                      onClick={() => { setRemoveAsk(null); onMarkKnown(topicId); }}>
-                      이미 알아요
-                    </Button>
-                    <span className="view-dim">다음 계획부터도 건너뛰어요</span>
-                  </p>
-                </div>
-              )}
               <PlanItemDetail
                 mode="draft"
                 id={id}

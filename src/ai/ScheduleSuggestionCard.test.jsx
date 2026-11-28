@@ -210,7 +210,8 @@ describe('서버가 채운 값과 확인 없이 넣은 값', () => {
       assumedFields: [{ field: 'anchor', reason: 'UNCONFIRMED' }],
     });
 
-    expect(screen.getByRole('status')).toHaveTextContent('확인 없이 넣은 값이 있어요');
+    // (2026-11-28) 뱃지 줄이 짧은 표시("추측한 값 있음")로 줄었다.
+    expect(screen.getByRole('status')).toHaveTextContent('추측한 값 있음');
     expect(screen.getByText('오늘부터 시작으로 넣었어요')).toBeInTheDocument();
     // 뱃지가 떠도 적용은 막지 않는다 — 사용자가 보고 결정한다.
     expect(screen.getByRole('button', { name: /적용$/ })).toBeEnabled();

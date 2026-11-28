@@ -47,7 +47,21 @@ export default function TodayView({
   const [rescheduling, setRescheduling] = useState(false);
   const [overdueOpen, setOverdueOpen] = useState(true);
   /** 지나간 항목이 있다는 것을 알고는 있지만 지금은 그대로 두기로 한 상태. 다시 잡기 CTA만 접는다. */
-  const [dismissedOverdue, setDismissedOverdue] = useState(false);
+  /*
+   * 지난 일정 띠를 닫았는가. (2026-11-28) 예전에는 지난 항목 수가 바뀔 때마다 다시 펼쳤다. 이제 그날 한 번 닫으면 그날은
+   * 닫힌 채로 둔다(날짜별로 브라우저에 기억 — 못 읽으면 그냥 펼친 채로 시작한다).
+   */
+  const overdueDismissKey = `today.overdueDismissed.${today}`;
+  const [dismissedOverdue, setDismissedOverdueState] = useState(() => {
+    try { return localStorage.getItem(overdueDismissKey) === '1'; } catch { return false; }
+  });
+  const setDismissedOverdue = (value) => {
+    setDismissedOverdueState(value);
+    try {
+      if (value) localStorage.setItem(overdueDismissKey, '1');
+      else localStorage.removeItem(overdueDismissKey);
+    } catch { /* 기억은 보조 수단이다 */ }
+  };
   /*
    * 마감이 있는 과제. 원본은 프로젝트의 과제 목록과 같다(course_assignments) — 여기는 그중 오늘/지난/7일 안
    * 마감만 고른 조회이고 사본을 만들지 않는다. 체크는 같은 원본을 바꾼다.
@@ -146,8 +160,6 @@ export default function TodayView({
   const held = finished.filter((i) => i.status === 'HOLD');
   const done = finished.filter((i) => i.status !== 'HOLD');
 
-  // 지나간 항목이 다시 생기면(또는 새로 밀리면) 안내를 다시 보여준다.
-  useEffect(() => { setDismissedOverdue(false); }, [overdue.length]);
 
   // 오늘 새로 만들자는 초안만 이 화면에 ghost로 놓는다. 다른 날짜 것은 일정 화면이 맡는다.
   const newDraftCards = (draft?.cards ?? []).filter(
@@ -226,6 +238,8 @@ export default function TodayView({
   };
 
   const showOverdueCta = overdue.length > 0 && !dismissedOverdue && !rescheduling;
+  const firstOverdueNote = showOverdueCta
+    ? overdue.map((item) => placementNote(item, timeline)?.text).find(Boolean) ?? null : null;
 
   return (
     <div className="view">
@@ -277,34 +291,24 @@ export default function TodayView({
             원인은 사람이 아니라 자리로 말한다. 그날 일정만으로 확실히 말할 수 있는 자리의 속성(겹침, 수업 직후)만 붙이고,
             근거가 없으면 설명을 붙이지 않는다. 다시 잡기는 안을 만들 뿐이고, 고르기 전에는 아무것도 바뀌지 않는다.
           */}
+          {/*
+            (2026-11-28) 예전에는 항목별 설명과 안내 문단이 든 블록이 "지금"을 아래로 밀어냈다. 이제 한 줄 띠다.
+            자리 설명(placementNote)은 근거가 있는 첫 항목 것만 한 마디 붙인다.
+          */}
           {showOverdueCta && (
-            <section className="view-section overdue-first" role="status">
-              <div className="empty-block overdue-block">
-                <p className="empty-title">예정 시간이 지난 일정이 {overdue.length}개 있어요</p>
-                <ul className="overdue-notes">
-                  {overdue.map((item) => {
-                    const note = placementNote(item, timeline);
-                    return (
-                      <li key={item.executionItemId}>
-                        <span className="overdue-note-title">
-                          {item.startTime ? `${toHHmm(item.startTime)} ` : ''}{item.title}
-                        </span>
-                        {note && <span className="overdue-note-why">{note.text}</span>}
-                      </li>
-                    );
-                  })}
-                </ul>
-                <p className="empty-desc">남은 오늘을 지금 상황에 맞게 다시 놓는 안을 만들 수 있어요. 고르기 전에는 아무것도 바뀌지 않아요.</p>
-                <div className="overdue-actions">
-                  <Button size="xs" type="button" onClick={() => setRescheduling(true)}>
-                    남은 오늘 다시 잡기
-                  </Button>
-                  <Button variant="default" size="xs" type="button" onClick={() => setDismissedOverdue(true)}>
-                    그대로 둘게요
-                  </Button>
-                </div>
-              </div>
-            </section>
+            <p className="overdue-strip" role="status">
+              <span className="overdue-strip-text">
+                예정 시간이 지난 일정 {overdue.length}개
+                {firstOverdueNote && <span className="overdue-note-why"> · {firstOverdueNote}</span>}
+              </span>
+              <Button size="compact-xs" type="button" onClick={() => setRescheduling(true)}>
+                다시 잡기
+              </Button>
+              <Button variant="subtle" size="compact-xs" type="button" aria-label="지난 일정 안내 닫기"
+                onClick={() => setDismissedOverdue(true)}>
+                ×
+              </Button>
+            </p>
           )}
 
           {!rescheduling && (
@@ -373,7 +377,7 @@ export default function TodayView({
               today={today}
               onClose={() => setRescheduling(false)}
               onApplied={onRefresh}
-              onAskAi={(text) => { setRescheduling(false); onAsk?.(text); }}
+              onAskAi={(text, opts) => { setRescheduling(false); onAsk?.(text, opts); }}
             />
           )}
 

@@ -120,8 +120,9 @@ export default function ReschedulePanel({
     onClose?.();
   };
 
+  // (2026-11-28) 예전에는 입력창만 채웠다. 부탁할 내용이 정해진 버튼이라 이제 바로 보낸다(초안은 여전히 확인 뒤에만 적용된다).
   const handleAskAi = () => {
-    onAskAi?.(buildAiPrompt(entries, tags, now, window));
+    onAskAi?.(buildAiPrompt(entries, tags, now, window), { send: true });
   };
 
   return (
@@ -295,8 +296,7 @@ function PreviewList({ entries, upcoming, today }) {
 }
 
 /**
- * AI에게 넘길 문장. 곧바로 보내지 않고 입력창을 채우기만 한다 — 무엇을 부탁할지는 사용자가
- * 마지막으로 확인하고 고칠 수 있어야 하고, 동의 없이 초안이 만들어지면 안 된다.
+ * AI에게 넘길 문장. (2026-11-28) 예전에는 입력창만 채웠다. 이제 바로 보낸다 — 초안이 와도 적용은 확인 바에서만 된다.
  */
 function buildAiPrompt(entries, tags, now, window) {
   const situation = tags.length > 0 ? `${tags.join(', ')}으로 ` : '';

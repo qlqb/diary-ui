@@ -38,8 +38,11 @@ const FIELD_NOTE_TEXT = {
   CURRENT_DATE: '오늘부터 시작으로 넣었어요',
 };
 const FIELD_NOTE_FALLBACK = '자동으로 채운 값이에요';
-/** 확인 없이 넣은 추측(assumedFields)이 하나라도 있으면 안내 줄보다 눈에 띄게 알린다. */
-const ASSUMED_BADGE_TEXT = '확인 없이 넣은 값이 있어요 — 적용 전에 살펴봐 주세요';
+/**
+ * 확인 없이 넣은 추측(assumedFields)이 하나라도 있으면 작은 표시를 붙인다.
+ * (2026-11-28) 예전에는 "확인 없이 넣은 값이 있어요 — 적용 전에 살펴봐 주세요" 뱃지 줄을 띄웠다. 이제 짧은 표시 하나다.
+ */
+const ASSUMED_BADGE_TEXT = '추측한 값 있음';
 
 /** reason별로 한 번씩만 문장을 만든다. 같은 reason이 여러 필드에 붙어도 줄이 늘지 않는다. */
 function fieldNoteLines(notes) {
@@ -246,7 +249,9 @@ export default function ScheduleSuggestionCard({ suggestion, state, onApply, onD
 
       {/* 서버가 채운 값과 확인 없이 넣은 값은 다르다 — 후자만 눈에 띄는 뱃지다. 둘 다 없으면 기존 그대로. */}
       {hasAssumed && (
-        <p className="ai-schedule-assumed" role="status">{ASSUMED_BADGE_TEXT}</p>
+        <span className="ai-schedule-assumed is-inline" role="status" title="AI가 확인 없이 넣은 값이 있어요">
+          * {ASSUMED_BADGE_TEXT}
+        </span>
       )}
       {noteLines.map((line) => (
         <p key={line} className="ai-schedule-note">{line}</p>

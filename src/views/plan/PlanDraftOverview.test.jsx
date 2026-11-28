@@ -194,6 +194,9 @@ describe('의도 경고', () => {
       },
     };
     const { unmount } = render(<PlanDraftReview draft={warned} todayIso="2026-09-19" />);
+    // (2026-11-28) 경고는 「왜 이렇게 짰나요?」 머리에 개수로만 보이고, 문장은 그 안에 있다.
+    expect(await screen.findByText('확인할 것 2개')).toBeInTheDocument();
+    openPlanWhy();
     const list = await screen.findByRole('list', { name: '내 말이 다 반영됐는지 확인이 필요한 것' });
 
     expect(within(list).getAllByRole('listitem')).toHaveLength(2);
@@ -209,7 +212,8 @@ describe('의도 경고', () => {
 });
 
 describe('낡은 초안', () => {
-  it('서버가 낡았다고 알려 주면 "이전 버전 · 최신 답변 반영 전"과 [다시 만들기]를 보여 준다', async () => {
+  // (2026-11-28) 배지·설명·달라진 것 세 줄이 "최신 답변 반영 전 버전 (이유)" 한 줄로 줄었다.
+  it('서버가 낡았다고 알려 주면 한 줄로 "최신 답변 반영 전 버전"과 [다시 만들기]를 보여 준다', async () => {
     const onRemake = vi.fn();
     const user = userEvent.setup();
     render(
@@ -217,9 +221,8 @@ describe('낡은 초안', () => {
         draft={{ ...DRAFT, freshness: { state: 'STALE', reasons: ['가능한 시간이 달라졌어요'] } }} />,
     );
 
-    expect(await screen.findByText('이전 버전 · 최신 답변 반영 전')).toBeInTheDocument();
-    expect(screen.getByText(/이 초안은 최신 답변을 반영하기 전 버전이에요/)).toBeInTheDocument();
-    expect(screen.getByText(/가능한 시간이 달라졌어요/)).toBeInTheDocument();
+    expect(await screen.findByText(/최신 답변 반영 전 버전 \(가능한 시간이 달라졌어요\)/)).toBeInTheDocument();
+    expect(screen.queryByText('이전 버전 · 최신 답변 반영 전')).not.toBeInTheDocument();
     await user.click(screen.getByRole('button', { name: '다시 만들기' }));
     expect(onRemake).toHaveBeenCalled();
   });
@@ -229,7 +232,7 @@ describe('낡은 초안', () => {
     expandPlanItems();
     openPlanWhy();
     await screen.findByRole('region', { name: '초안 요약' });
-    expect(screen.queryByText('이전 버전 · 최신 답변 반영 전')).not.toBeInTheDocument();
+    expect(screen.queryByText(/최신 답변 반영 전 버전/)).not.toBeInTheDocument();
   });
 
   it('다시 만드는 동안에는 이전 버전을 그대로 보여 주고 확정을 막는다', async () => {
@@ -237,7 +240,7 @@ describe('낡은 초안', () => {
     expandPlanItems();
     openPlanWhy();
 
-    expect(await screen.findByText(/새 초안을 만드는 중이에요 — 계획 정리 중. 아래는 이전 버전이에요/)).toBeInTheDocument();
+    expect(await screen.findByText(/새 초안을 만드는 중 — 계획 정리 중 · 아래는 이전 버전/)).toBeInTheDocument();
     expect(screen.getByText('연결 리스트 구현')).toBeInTheDocument();
     expect(screen.getByRole('button', { name: '계획 확정' })).toBeDisabled();
     expect(screen.queryByRole('button', { name: '다시 만들기' })).not.toBeInTheDocument();

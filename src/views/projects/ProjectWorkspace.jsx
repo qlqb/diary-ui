@@ -363,22 +363,23 @@ export default function ProjectWorkspace({
             </span>
           </div>
         )}
+        {/* (2026-11-28) 예전에는 이 버튼들이 입력창만 채웠다. 묻는 말이 정해져 있어 이제 바로 보낸다. */}
         <div className="project-ask-row">
           {nextPlanItem && (
             <Button size="xs" type="button"
-              onClick={() => onAsk(`${nextPlanItem.title} 이어서 하려고 해. 어디부터 보면 좋을까?`)}>
+              onClick={() => onAsk(`${nextPlanItem.title} 이어서 하려고 해. 어디부터 보면 좋을까?`, { send: true })}>
               <Sparkles size={13} /> 이어하기
             </Button>
           )}
-          <Button variant="default" size="xs" type="button" onClick={() => onAsk('오늘 30분만 해보고 싶어. 뭘 하면 좋을까?')}>
+          <Button variant="default" size="xs" type="button" onClick={() => onAsk('오늘 30분만 해보고 싶어. 뭘 하면 좋을까?', { send: true })}>
             오늘 30분 해보기
           </Button>
           {materials.length > 0 && (
-            <Button variant="default" size="xs" type="button" onClick={() => onAsk('올린 자료 내용을 요약해줘.')}>
+            <Button variant="default" size="xs" type="button" onClick={() => onAsk('올린 자료 내용을 요약해줘.', { send: true })}>
               자료 내용 물어보기
             </Button>
           )}
-          <Button variant="default" size="xs" type="button" onClick={() => onAsk('이번 주 계획을 짜줘.')}>
+          <Button variant="default" size="xs" type="button" onClick={() => onAsk('이번 주 계획을 짜줘.', { send: true })}>
             이번 주 계획 요청
           </Button>
         </div>
@@ -902,7 +903,7 @@ function MaterialsSection({
             <Button variant="subtle" color="gray" size="xs" type="button"
               aria-label={`이 자료로 질문 — ${m.originalFilename}`}
               title="이 자료로 질문"
-              onClick={() => onAsk(`${m.originalFilename} 내용 중에 중요한 걸 알려줘.`)}>
+              onClick={() => onAsk(`${m.originalFilename} 내용 중에 중요한 걸 알려줘.`, { send: true })}>
               <MessageSquare size={13} /> 질문
             </Button>
           )}

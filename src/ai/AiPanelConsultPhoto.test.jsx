@@ -4,7 +4,7 @@
  *  - 과목 대화의 첨부 버튼은 "교재 사진 같이 보기 / 일정표 가져오기" 메뉴다. 과목이 없는 대화는 예전처럼 일정표로만 간다.
  *  - 사진은 고르자마자 한 장씩 올라가 읽힌다. 서버가 추정한 단원은 "추정"으로 보이고 [맞아요]·[바꾸기]로 정한다. 빼면 자료도 지운다.
  *  - 보낼 때 읽힌 사진의 id가 메시지에 실리고, 말풍선 아래 사진 칩으로 남는다. 사진만으로는 보내지 않는다(무엇을 볼지는 사용자 말).
- *  - 과목 대화에 붙여넣은 이미지는 교재 사진인지 일정표인지 묻는다.
+ *  - 과목 대화에 붙여넣은 이미지는 교재 사진으로 바로 넣고 일정표로 바꿀 수 있다(2026-11-28 전에는 물었다).
  */
 
 import { render, screen, waitFor, within } from '@testing-library/react';
@@ -138,15 +138,36 @@ describe('교재 사진 첨부', () => {
     expect(screen.queryByRole('list', { name: '붙인 교재 사진' })).not.toBeInTheDocument();
   });
 
-  it('사진만 있고 말이 없으면 보내지 않고 무엇을 볼지 묻는다', async () => {
+  // (2026-11-28) 예전에는 사진만 보내면 "사진에서 무엇을 볼까요?"라며 막았다. 이제 기본 문장으로 보낸다.
+  it('사진만 있고 말이 없으면 "이 사진 같이 봐줘"로 보낸다', async () => {
+    conversationAPI.sendMessage.mockImplementationOnce(async () => {});
     const user = await render_(userEvent.setup());
     await attachPhoto(user);
     await screen.findByText(READ_PHOTO.title);
 
     await user.click(screen.getByRole('button', { name: '보내기' }));
 
+    await waitFor(() => expect(conversationAPI.sendMessage).toHaveBeenCalled());
+    expect(conversationAPI.sendMessage.mock.calls[0][1]).toMatchObject({ message: '이 사진 같이 봐줘', photoIds: [91] });
+    expect(screen.queryByText(/사진에서 무엇을 볼까요/)).not.toBeInTheDocument();
+  });
+
+  // (2026-11-28) 예전에는 사진을 읽는 동안 보내기를 막았다. 이제 눌러 두면 읽기가 끝난 뒤 바로 보낸다.
+  it('사진을 읽는 중에 보내면 기다렸다가 읽기가 끝나면 바로 보낸다', async () => {
+    let finishRead;
+    consultPhotoAPI.upload.mockImplementationOnce(() => new Promise((r) => { finishRead = r; }));
+    conversationAPI.sendMessage.mockImplementationOnce(async () => {});
+    const user = await render_(userEvent.setup());
+    await attachPhoto(user);
+
+    await user.type(screen.getByRole('textbox'), '이 문제 모르겠어');
+    await user.click(screen.getByRole('button', { name: '보내기' }));
+    expect(await screen.findByText(/사진을 다 읽으면 바로 보낼게요/)).toBeInTheDocument();
     expect(conversationAPI.sendMessage).not.toHaveBeenCalled();
-    expect(await screen.findByText(/사진에서 무엇을 볼까요/)).toBeInTheDocument();
+
+    finishRead(READ_PHOTO);
+    await waitFor(() => expect(conversationAPI.sendMessage).toHaveBeenCalled());
+    expect(conversationAPI.sendMessage.mock.calls[0][1]).toMatchObject({ message: '이 문제 모르겠어', photoIds: [91] });
   });
 
   it('보내기 전에 빼면 트레이에서 사라지고 그 자료를 지운다', async () => {
@@ -170,7 +191,8 @@ describe('교재 사진 첨부', () => {
     expect(screen.getByRole('button', { name: '보내기' })).toBeDisabled();
   });
 
-  it('과목 대화에 붙여넣은 이미지는 교재 사진인지 일정표인지 묻는다', async () => {
+  // (2026-11-28) 예전에는 붙여넣을 때마다 교재 사진/일정표를 고르게 했다. 이제 과목 대화는 교재 사진으로 바로 넣고 바꿀 수 있다.
+  it('과목 대화에 붙여넣은 이미지는 교재 사진으로 바로 넣고, 일정표로 바꿀 수 있다', async () => {
     scheduleImportAPI.extract.mockResolvedValue({ isScheduleTable: true, rows: [] });
     const user = await render_(userEvent.setup());
     const box = screen.getByRole('textbox');
@@ -180,9 +202,11 @@ describe('교재 사진 첨부', () => {
     box.dispatchEvent(event);
 
     const choice = await screen.findByRole('group', { name: '붙여넣은 이미지' });
-    await user.click(within(choice).getByRole('button', { name: '일정표로 가져오기' }));
+    await waitFor(() => expect(consultPhotoAPI.upload).toHaveBeenCalled());
+    expect(scheduleImportAPI.extract).not.toHaveBeenCalled();
+
+    await user.click(within(choice).getByRole('button', { name: '일정표로 가져오기로 바꾸기' }));
     await waitFor(() => expect(scheduleImportAPI.extract).toHaveBeenCalled());
-    expect(consultPhotoAPI.upload).not.toHaveBeenCalled();
   });
 
   it('과목이 없는 대화는 예전처럼 일정표 첨부 버튼 하나다', async () => {

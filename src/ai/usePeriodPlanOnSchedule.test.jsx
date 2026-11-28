@@ -94,13 +94,45 @@ describe('usePeriodPlanOnSchedule', () => {
     expect(onConfirmed).toHaveBeenCalledWith({ planVersionId: 9 }, 2);
   });
 
-  it('확정이 거절되면 초안을 그대로 두고 이유를 말한다', async () => {
+  // (2026-11-28) 예전에는 「자세히 검토」로 가라고만 했다. 이제 그 자리에서 다시 계산해 카드를 바꾸고 다시 확정하게 한다.
+  it('겹침(E409_016)으로 거절되면 배치를 다시 계산해 카드를 새 시각으로 바꾸고, 뺀 항목은 뺀 채로 두며, 다시 확정할 수 있다', async () => {
+    planAPI.confirm.mockRejectedValueOnce(Object.assign(new Error('겹침'), { code: 'E409_016' }))
+      .mockResolvedValueOnce({ planVersionId: 10 });
+    const MOVED = {
+      placedItems: [
+        { proposalItemId: 1, scheduledDate: '2026-12-01', scheduledStartAt: '2026-12-01T16:00:00', scheduledEndAt: '2026-12-01T16:50:00' },
+        { proposalItemId: 2, scheduledDate: '2026-12-02', scheduledStartAt: '2026-12-02T20:00:00', scheduledEndAt: '2026-12-02T21:00:00' },
+      ],
+      unplacedItems: [],
+    };
+    schedulePreviewAPI.recompute.mockResolvedValueOnce(MOVED);
+    const onConfirmed = vi.fn();
+    const { result } = renderHook(() => usePeriodPlanOnSchedule({ onConfirmed }));
+    await act(async () => { await result.current.open(DRAFT); });
+    act(() => { result.current.toggleExclude(3); });
+    await act(async () => { await result.current.confirm(); });
+
+    expect(schedulePreviewAPI.recompute).toHaveBeenLastCalledWith(77, {});
+    expect(result.current.plan).not.toBeNull();
+    expect(result.current.error).toMatch(/다시 배치했어요/);
+    expect(result.current.error).not.toMatch(/자세히 검토/);
+    const card1 = result.current.cards.find((c) => c.proposalItemId === 1);
+    expect(card1.startTime).toBe('16:00');
+    expect(result.current.cards.find((c) => c.proposalItemId === 3).excluded).toBe(true);
+
+    await act(async () => { await result.current.confirm(); });
+    expect(planAPI.confirm).toHaveBeenCalledTimes(2);
+    expect(onConfirmed).toHaveBeenCalledWith({ planVersionId: 10 }, 2);
+  });
+
+  it('다시 계산마저 실패하면 초안을 그대로 두고 이유를 말한다', async () => {
     planAPI.confirm.mockRejectedValueOnce(Object.assign(new Error('겹침'), { code: 'E409_016' }));
+    schedulePreviewAPI.recompute.mockRejectedValueOnce(new Error('x'));
     const { result } = renderHook(() => usePeriodPlanOnSchedule());
     await act(async () => { await result.current.open(DRAFT); });
     await act(async () => { await result.current.confirm(); });
 
     expect(result.current.plan).not.toBeNull();
-    expect(result.current.error).toMatch(/다시 계산해 확정/);
+    expect(result.current.error).toMatch(/다시 계산하지 못했으니/);
   });
 });

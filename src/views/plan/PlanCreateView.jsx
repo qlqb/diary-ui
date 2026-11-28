@@ -9,8 +9,10 @@
  * 초안 검토(PlanDraftReview)는 AI 패널에서 만든 기간 계획과 같은 컴포넌트다. 어느 탭에서
  * 시작했든 검토·확정 화면과 API는 같다 — initialDraft로 그 초안을 받아 바로 검토로 시작한다.
  *
- * 「이번만 빼기」·되돌리기·「이미 알아요」 뒤 재생성은 계획 화면이든 상담 초안이든 서버의
- * [같은 조건으로 다시 만들기](planAPI.redraft)를 쓴다. 기간·강도·범위·지시·지정 자료는 초안을 만든 요청을
+ * (2026-11-28) 예전에는 「이번만 빼기」·「이미 알아요」를 누를 때마다 초안을 다시 만들었다. 이제 두 동작은 검토 화면에서
+ * 바로 항목을 뺄 뿐이고, 다시 만들기는 사용자가 [초안 다시 만들기]·「모두 되돌리기」를 누를 때만 한다.
+ *
+ * 다시 만들기는 계획 화면이든 상담 초안이든 서버의 [같은 조건으로 다시 만들기](planAPI.redraft)를 쓴다. 기간·강도·범위·지시·지정 자료는 초안을 만든 요청을
  * 서버가 들고 있고, 화면은 바뀐 제외 목록만 보낸다 — 상담 초안을 이 화면의 기본 날짜와 빈 지시로 다시
  * 조립하지 않기 위해서다. 제외 목록도 화면이 따로 들지 않고 초안 응답(requestContext)에서 읽는다.
  */
@@ -19,6 +21,7 @@ import { useEffect, useMemo, useRef, useState } from 'react';
 import { CalendarRange, ChevronDown, ChevronRight, Sparkles, X } from 'lucide-react';
 import { planAPI } from '../../api/api.js';
 import PlanAskCard from './PlanAskCard.jsx';
+import { FALLBACK_FAMILIARITY_CHOICE } from '../../lib/planLabels.js';
 import { PLAN_INTENSITY_HINT, PLAN_INTENSITY_LABEL, PlanIntensity } from '../../types/execution.js';
 import { addDays, daysBetween, formatMinutes, periodPresets, toIsoDate } from '../../lib/planTime.js';
 import PlanDraftReview from './PlanDraftReview.jsx';
@@ -99,16 +102,15 @@ export default function PlanCreateView({
    */
   const [notice, setNotice] = useState(null);
   /**
-   * 「이미 알아요」 표시는 저장했는데 초안을 다시 만들지 못한 상태. 이때 옛 초안을 그대로 확정하면 방금 표시한 내용이
-   * 계획에 남는다 — 확정을 막고 다시 만들기·표시 되돌리기를 준다.
-   */
-  const [blocked, setBlocked] = useState(null);
-  /**
    * 검토 화면이 알려 준 최신 검토 상태(제목·제외). 다시 만들 때 안정된 식별자가 있는 선택만 새 초안으로 옮기는 데 쓴다.
    * 서버에도 저장되지만(자동 저장), 다시 만들기는 새 초안 id라 저장된 상태가 따라오지 않는다.
    */
   const reviewRef = useRef(null);
   const [carriedReview, setCarriedReview] = useState(null);
+  /** 가정(처음 보는 내용)으로 넘긴 되묻기. 초안 위에 한 줄로 남겨 다른 답을 고를 수 있게 한다. */
+  const [assumedAsk, setAssumedAsk] = useState(null);
+  /** 자동으로 넘긴 질문의 열쇠. 같은 질문이 또 오면 다시 자동으로 넘기지 않고 카드를 띄운다(무한 반복 방지). */
+  const autoSkippedKey = useRef(null);
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState(null);
   /**
@@ -160,7 +162,6 @@ export default function PlanCreateView({
       ticket.current += 1;
       setDraft(initialDraft);
       setNotice(null);
-      setBlocked(null);
     }
   }, [initialDraft]);
 
@@ -224,7 +225,8 @@ export default function PlanCreateView({
     setDraft(null);
     rememberDraft(null);
     setNotice(null);
-    setBlocked(null);
+    setAssumedAsk(null);
+    autoSkippedKey.current = null;
     if (initialDraft) onInitialDraftCleared?.();
   };
 
@@ -264,6 +266,7 @@ export default function PlanCreateView({
       });
       if (ticket.current !== mine) return false;
       carry.current = null;
+      if (!answer) { setAssumedAsk(null); autoSkippedKey.current = null; }
       setCarriedReview(null);
       reviewRef.current = null;
       setDraft(result);
@@ -280,6 +283,21 @@ export default function PlanCreateView({
       }
     }
   };
+
+  /*
+   * (2026-11-28) 예전에는 숙련도 되묻기(draft.ask)가 오면 답할 때까지 초안이 없었다. 이제 「건너뛰기」와 같은 답
+   * (처음 보는 내용 — 저장할 사실이 없는 답)으로 바로 초안을 만들고, 질문은 초안 위 한 줄로 남긴다.
+   */
+  useEffect(() => {
+    const ask = draft?.ask;
+    if (!ask || inFlight.current) return;
+    const key = `${ask.question}|${(ask.topicIds ?? []).join(',')}`;
+    if (autoSkippedKey.current === key) return; // 같은 질문이 또 왔다 — 카드로 직접 묻는다.
+    autoSkippedKey.current = key;
+    setAssumedAsk(ask);
+    handleDraft({ familiarityAnswer: FALLBACK_FAMILIARITY_CHOICE, familiarityTopicIds: ask.topicIds ?? [] });
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [draft]);
 
   /**
    * 같은 조건으로 다시 만들기. 실패하면 지금 초안과 그 제외 목록을 그대로 둔다(서버도 옛 초안을 폐기하지 않는다).
@@ -317,47 +335,10 @@ export default function PlanCreateView({
     }
   };
 
-  /**
-   * 「이번만 빼기」: 그 항목을 이번 요청에서만 빼고 초안을 다시 만든다. 표식은 남지 않는다.
-   * 되돌리기는 그 항목 하나를 목록에서 빼고 다시 만든다 — 목록만 지우면 화면의 초안에는 여전히 그 항목이 없어서
-   * "되돌렸다"는 말이 거짓이 된다. 되돌리기는 후보 자격을 돌려주는 것이지 모델이 다시 고른다는 보장은 아니다.
-   */
-  const excludeThisTime = async (topicId, title) => {
-    if (topicId == null) return;
-    const ids = excludedTopics.map((e) => e.topicId);
-    const next = ids.includes(topicId) ? ids : [...ids, topicId];
+  /** 이전에 서버 제외 목록에 들어간 항목(「이번만 빼기」 옛 동작으로 저장된 것)을 모두 되돌리고 다시 만든다. */
+  const restoreExcluded = async () => {
     setNotice(null);
-    if (!(await redraft({ excludeTopicIds: next }))) return;
-    setNotice({
-      message: `「${title}」은(는) 이번 계획에서만 뺐어요. 다음 계획에는 다시 후보로 돌아와요.`,
-      undo: () => restoreExcluded(topicId),
-    });
-  };
-
-  /** 「이번만 빼기」 되돌리기. topicId가 null이면 전부. 목록은 지금 초안의 것을 기준으로 고친다. */
-  const restoreExcluded = async (topicId = null) => {
-    setNotice(null);
-    const currentIds = (draftRef.current?.requestContext?.excludedTopics ?? []).map((e) => e.topicId);
-    const next = topicId == null ? [] : currentIds.filter((id) => id !== topicId);
-    const ok = await redraft({ excludeTopicIds: next });
-    if (ok && topicId != null) {
-      setNotice({ message: '다시 후보로 돌려놓았어요. 계획에 들어갈지는 AI가 다시 판단해요.' });
-    }
-  };
-
-  /** 「이미 알아요」 뒤 다시 만들기(검토 화면이 부른다). 실패하면 확정을 막는다. */
-  const redraftAfterMark = async (mark) => {
-    const ok = await redraft({});
-    if (!ok && mark) {
-      setBlocked({
-        message: '「이미 알아요」 표시는 저장했지만 초안에 아직 반영하지 못했어요. 이 초안을 그대로 확정하면 표시한 내용이 남아요.',
-        retry: async () => { if (await redraft({})) setBlocked(null); },
-        undo: mark.undo,
-      });
-    } else if (ok) {
-      setBlocked(null);
-    }
-    return ok;
+    await redraft({ excludeTopicIds: [] });
   };
 
   /** 이름이 같은 자료가 여럿이라 지정하지 못했을 때 사용자가 고른 자료로 다시 만든다. */
@@ -505,11 +486,19 @@ export default function PlanCreateView({
       {error && <p className="error-text" role="alert">{error}</p>}
 
       {/*
-        되묻는 중이면 초안이 없다. 만들어 놓고 묻지 않는 이유는, 만들어진 계획이 그 자체로
-        화면의 기준점이 되어 사용자가 답을 고르기 전에 이미 대답을 유도하기 때문이다.
+        (2026-11-28) 예전에는 되묻는 중이면 초안이 없었다(만든 계획이 답을 유도한다는 이유). 이제 가정으로 먼저 만들고
+        질문은 초안 위 한 줄로 둔다. 같은 질문이 반복될 때만 전체 카드로 묻는다.
       */}
-      {draft?.ask && (
+      {draft?.ask && loading && assumedAsk && (
+        <p className="hint" role="status">처음 보는 내용이라고 보고 초안을 만들고 있어요…</p>
+      )}
+      {draft?.ask && !(loading && assumedAsk) && (
         <PlanAskCard ask={draft.ask} answering={loading} onAnswer={(answer) => handleDraft(answer)} />
+      )}
+      {draft && !draft.ask && assumedAsk && (
+        <PlanAskCard compact ask={assumedAsk} answering={loading}
+          onAnswer={async (answer) => { if (await handleDraft(answer)) setAssumedAsk(null); }}
+          onDismiss={() => setAssumedAsk(null)} />
       )}
 
       {notice && (
@@ -523,25 +512,13 @@ export default function PlanCreateView({
           )}
         </p>
       )}
-      {blocked && (
-        <p className="plan-toast plan-toast-warn" role="alert">
-          {blocked.message}
-          <Button variant="default" size="xs" type="button" disabled={loading} onClick={blocked.retry}>초안 다시 만들기</Button>
-          {blocked.undo && (
-            <Button variant="default" size="xs" type="button" disabled={loading}
-              onClick={async () => { const undo = blocked.undo; setBlocked(null); await undo(); }}>
-              표시 되돌리기
-            </Button>
-          )}
-        </p>
-      )}
       {excludedTopics.length > 0 && (
         <p className="hint">
           이번 계획에서만 뺀 항목: {excludedTopics.map((e) => e.title ?? `항목 ${e.topicId}`).join(', ')}
           {' — 다음 계획에는 다시 후보로 돌아와요.'}
           {redraftable && (
             <Button variant="default" size="xs" type="button" disabled={loading}
-              onClick={() => restoreExcluded(null)}>
+              onClick={() => restoreExcluded()}>
               모두 되돌리기
             </Button>
           )}
@@ -573,14 +550,11 @@ export default function PlanCreateView({
           discardLabel={fromConversation ? '이 초안 버리기' : '다시 만들기'}
           onOpenSchedule={onOpenSchedule}
           onOpenSource={onOpenSource}
-          onExcludeThisTime={redraftable ? excludeThisTime : null}
-          onRedraft={redraftable ? redraftAfterMark : null}
           initialReview={carriedReview}
           onReviewStateChange={(state) => { reviewRef.current = state; }}
-          onNotify={setNotice}
           busy={loading}
-          confirmBlockedReason={blocked ? '방금 표시한 내용이 초안에 반영될 때까지 확정할 수 없어요'
-            : (loading ? '초안을 다시 만드는 중이에요' : null)}
+          /* (2026-11-28) 예전에는 「이미 알아요」 반영 실패 시에도 확정을 잠갔다. 이제는 다시 만드는 중일 때만 막는다(옛·새 초안이 섞이지 않게). */
+          confirmBlockedReason={loading ? '초안을 다시 만드는 중이에요' : null}
           onChooseRequestedMaterial={redraftable ? chooseRequestedMaterial : null}
           /* 최신 답변을 반영하기 전 버전이면(서버의 freshness) 같은 조건으로 다시 만들 수 있게 한다. */
           onRemake={redraftable ? () => redraft({}) : null}

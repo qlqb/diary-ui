@@ -2,6 +2,9 @@
  * 계획 상담 첫머리 질문. 빈 입력창 앞의 막막함을 데이터에서 나온 구체적인 질문 몇 개로 바꾼다
  * (handoff plan-experience-plan-2026-11-20 §1 5단계). 질문은 서버가 고른다(겹침 → 마감 → 쓸 시간).
  *
+ * (2026-11-28) 예전에는 모든 질문에 답해도 입력창에 모으기만 했다. 이제 마지막 질문까지 답하면 모은 문장을 바로 보낸다
+ * (onComplete). 일부만 고른 동안은 아래처럼 입력창에 모은다.
+ *
  * 답을 고르면 바로 보내지 않고, 고른 답들을 한 문장으로 이어 입력창을 채운다 — 이 패널의 다른 버튼들과 같은 규칙이다
  * (무엇을 보낼지는 사용자가 마지막으로 확인하고 고칠 수 있어야 한다). 사용자가 입력창에서 고친 글은 지우지 않는다 —
  * 그래서 화면에는 "새로 모은 문장"과 "직전에 모았던 문장", "새로 더한 답"을 함께 넘기고, 합치는 일은 입력창 주인이 한다.
@@ -18,15 +21,17 @@ const compose = (questions, picks) => questions
   .map((q) => q.choices[picks.get(q.id)].message)
   .join(' ');
 
-export default function OpeningQuestions({ questions, onCompose, onFocusInput }) {
+export default function OpeningQuestions({ questions, onCompose, onFocusInput, onComplete = null }) {
   const [picks, setPicks] = useState(() => new Map()); // questionId → choice index
   const lastComposed = useRef('');
 
   const apply = (next, added, removed) => {
     setPicks(next);
     const text = compose(questions, next);
-    onCompose?.({ text, previous: lastComposed.current, added, removed });
+    const merged = onCompose?.({ text, previous: lastComposed.current, added, removed });
     lastComposed.current = text;
+    const allAnswered = questions.length > 0 && questions.every((q) => next.has(q.id) && q.choices[next.get(q.id)]?.message);
+    if (added && allAnswered) onComplete?.(typeof merged === 'string' && merged.trim() ? merged : text);
   };
   const messageOf = (question, map) => (map.has(question.id) ? question.choices[map.get(question.id)]?.message ?? null : null);
 

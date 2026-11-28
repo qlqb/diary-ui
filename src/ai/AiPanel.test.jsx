@@ -9,7 +9,7 @@
  * 독립된 조작이어야 한다.
  */
 
-import { render, screen, waitFor, within } from '@testing-library/react';
+import { render, screen, waitFor } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest';
 import AiPanel from './AiPanel.jsx';
@@ -77,7 +77,9 @@ describe('기간 계획 OFFER와 강도 선택지', () => {
     });
   }
 
-  it('제안이 전제로 삼은 합의를 버튼 위에 보여 주고, 누르면 그 제안 메시지 id를 함께 보낸다', async () => {
+  // (2026-11-28) 예전에는 전제 목록을 보이고 [이 내용으로 계획 초안 만들기]를 눌러야 했다(누르면 offerMessageId로 전제 승인).
+  // 이제 전제 목록 없이, 기간 계획 OFFER가 오면 같은 처리기로 한 번만 바로 초안을 만든다. 보이지 않은 전제는 승인하지 않는다.
+  it('기간 계획 OFFER가 오면 전제 목록 없이 바로 한 번만 초안을 만들고, offerMessageId는 보내지 않는다', async () => {
     const user = userEvent.setup();
     conversationAPI.list.mockResolvedValue([]);
     conversationAPI.create.mockResolvedValue({ conversationId: 1 });
@@ -95,18 +97,20 @@ describe('기간 계획 OFFER와 강도 선택지', () => {
       onEvent('message.completed', { responseType: 'PROPOSAL', reply: '초안을 만들었어요.', userMessageId: 7, assistantMessageId: 8 });
     });
 
-    render(<AiPanel scope={SCOPE} onPeriodPlan={vi.fn()} />);
+    const view = render(<AiPanel scope={SCOPE} onPeriodPlan={vi.fn()} />);
     await waitFor(() => expect(conversationAPI.list).toHaveBeenCalled());
     await sendFirstMessage(user);
 
-    const premises = await screen.findByRole('group', { name: '이 전제로 만들어요' });
-    expect(within(premises).getAllByRole('listitem')).toHaveLength(2);
-    expect(within(premises).getByText('웹서버프로그래밍은 JSTL부터 역순으로 본다.')).toBeInTheDocument();
-    await user.click(screen.getByRole('button', { name: '이 내용으로 계획 초안 만들기' }));
-
     await waitFor(() => expect(conversationAPI.sendMessage).toHaveBeenCalledTimes(2));
-    // 6 = 그 제안을 담은 AI 메시지. 서버는 이 카드가 보여 준 전제만 승인한다.
-    expect(conversationAPI.sendMessage.mock.calls[1][1].offerMessageId).toBe(6);
+    expect(conversationAPI.sendMessage.mock.calls[1][1].requestedAction).toBe('CREATE_PERIOD_PLAN');
+    expect(conversationAPI.sendMessage.mock.calls[1][1]).not.toHaveProperty('offerMessageId');
+    expect(screen.queryByRole('group', { name: '이 전제로 만들어요' })).not.toBeInTheDocument();
+    expect(screen.queryByText(/다르면 누르기 전에/)).not.toBeInTheDocument();
+
+    // 다시 그려도 또 만들지 않는다.
+    view.rerender(<AiPanel scope={SCOPE} onPeriodPlan={vi.fn()} />);
+    await new Promise((r) => setTimeout(r, 20));
+    expect(conversationAPI.sendMessage).toHaveBeenCalledTimes(2);
   });
 
   it('전제가 없는 제안은 전제 묶음을 그리지 않는다', async () => {
@@ -131,7 +135,7 @@ describe('기간 계획 OFFER와 강도 선택지', () => {
     await user.click(screen.getByRole('button', { name: '보내기' }));
   }
 
-  it('CREATE_PERIOD_PLAN 버튼을 누르면 기간·강도·프로젝트를 되돌려 보내고 초안은 onPeriodPlan으로 간다', async () => {
+  it('CREATE_PERIOD_PLAN OFFER는 기간·강도·프로젝트를 되돌려 보내 바로 초안을 만들고 초안은 onPeriodPlan으로 간다', async () => {
     const user = userEvent.setup();
     conversationAPI.list.mockResolvedValue([]);
     conversationAPI.create.mockResolvedValue({ conversationId: 1 });
@@ -155,9 +159,7 @@ describe('기간 계획 OFFER와 강도 선택지', () => {
     await waitFor(() => expect(conversationAPI.list).toHaveBeenCalled());
     await sendFirstMessage(user);
 
-    expect(await screen.findByText(/계획 기간 9\/4~9\/6 · 집중 · 검토 후 계획으로 확정돼요/)).toBeInTheDocument();
-    await user.click(screen.getByRole('button', { name: '이 내용으로 계획 초안 만들기' }));
-
+    // (2026-11-28) 누르지 않아도 같은 처리기로 바로 만든다.
     await waitFor(() => expect(conversationAPI.sendMessage).toHaveBeenCalledTimes(2));
     const payload = conversationAPI.sendMessage.mock.calls[1][1];
     expect(payload.requestedAction).toBe('CREATE_PERIOD_PLAN');
@@ -344,5 +346,37 @@ describe('보고 있는 대화를 삭제할 때', () => {
 
     await waitFor(() => expect(screen.getByText('삭제하지 못했습니다.')).toBeInTheDocument());
     expect(screen.getByRole('button', { name: /늦게 일어났어/ })).toBeInTheDocument();
+  });
+});
+
+/*
+ * (2026-11-28) 기억 후보 중 CONFIRM("이 정보, 지금도 맞나요?")·MARK_STALE 카드는 답해도 바뀌는 것이 없어 그리지 않는다.
+ * 저장이 일어나는 ADD·SUPERSEDE·ARCHIVE는 그대로 저장 버튼과 함께 남는다.
+ */
+describe('기억 후보 카드', () => {
+  it('CONFIRM·MARK_STALE은 그리지 않고 ADD는 저장 버튼과 함께 보인다', async () => {
+    const user = userEvent.setup();
+    conversationAPI.list.mockResolvedValue([]);
+    conversationAPI.create.mockResolvedValue({ conversationId: 1 });
+    conversationAPI.sendMessage.mockImplementationOnce(async (_id, _payload, { onEvent }) => {
+      onEvent('message.started', {});
+      onEvent('context.suggestions.ready', { suggestions: [
+        { suggestionId: 1, operation: 'CONFIRM', targetContextContent: '평일 저녁엔 알바' },
+        { suggestionId: 2, operation: 'MARK_STALE', targetContextContent: '주말엔 쉰다' },
+        { suggestionId: 3, operation: 'ADD', proposedContent: '화요일엔 수영을 간다' },
+      ] });
+      onEvent('message.completed', { responseType: 'CHAT', reply: '알겠어요.', userMessageId: 5, assistantMessageId: 6, quickReplies: [] });
+    });
+
+    render(<AiPanel scope={SCOPE} />);
+    await waitFor(() => expect(conversationAPI.list).toHaveBeenCalled());
+    await user.type(screen.getByRole('textbox'), '화요일엔 수영 가');
+    await user.click(screen.getByRole('button', { name: '보내기' }));
+
+    expect(await screen.findByText('화요일엔 수영을 간다')).toBeInTheDocument();
+    expect(screen.getByRole('button', { name: '기억해두기' })).toBeInTheDocument();
+    expect(screen.queryByText('이 정보, 지금도 맞나요?')).not.toBeInTheDocument();
+    expect(screen.queryByText('평일 저녁엔 알바')).not.toBeInTheDocument();
+    expect(screen.queryByText('주말엔 쉰다')).not.toBeInTheDocument();
   });
 });

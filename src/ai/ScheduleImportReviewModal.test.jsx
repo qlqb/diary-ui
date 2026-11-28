@@ -103,7 +103,8 @@ describe('ScheduleImportReviewModal', () => {
     expect(body).not.toHaveProperty('rows');
   });
 
-  it('모르는 코드를 채우기 전에는 가져올 수 없다', async () => {
+  // (2026-11-28) 모르는 코드는 더 이상 [추가]를 막지 않는다 — 그 칸만 뺀다. 넣을 칸이 하나도 없을 때만 막힌다.
+  it('모르는 코드뿐이면 넣을 칸이 없어 막히고, 시간을 적으면 같이 넣는다', async () => {
     const user = userEvent.setup();
     const { onConfirm } = renderModal({
       rows: [{
@@ -121,6 +122,25 @@ describe('ScheduleImportReviewModal', () => {
     expect(screen.getByRole('button', { name: /추가/ })).toBeEnabled();
     await user.click(screen.getByRole('button', { name: /추가/ }));
     expect(onConfirm.mock.calls[0][0].legendOverrides).toEqual({ A: '10~15' });
+  });
+
+  it('(2026-11-28) 시간을 모르는 코드의 칸은 빼고 나머지를 넣으며, 몇 칸을 뺐는지 말한다', async () => {
+    const user = userEvent.setup();
+    const { onConfirm } = renderModal({
+      rows: [{
+        index: 0, name: '본인', tag: 'PT', rowInvalid: false,
+        cells: [
+          cell('2026-09-07', 'WORK', '17:00', '23:00', { raw: '17~23' }),
+          cell('2026-09-08', 'UNRESOLVED', null, null, { raw: 'A' }),
+        ],
+      }],
+      matchedRowIndex: 0,
+      unresolvedCodes: ['A'],
+    });
+
+    expect(screen.getByRole('status')).toHaveTextContent('시간을 모르는 1칸은 빼고 넣어요');
+    await user.click(screen.getByRole('button', { name: '1개 일정 추가' }));
+    expect(onConfirm.mock.calls[0][0]).toMatchObject({ selectedOffsets: [0], legendOverrides: {} });
   });
 
   it('줄을 고르지 않으면 가져올 수 없다', async () => {

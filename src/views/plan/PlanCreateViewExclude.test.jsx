@@ -15,12 +15,16 @@ vi.mock('../../api/api.js', () => ({
   materialStoreAPI: { file: vi.fn() },
 }));
 
+
 /**
- * 「이번만 빼기」·되돌리기·「이미 알아요」 뒤 재생성(15번 문서 §7, T12~T17).
+ * 「이번만 빼기」·「이미 알아요」·다시 만들기.
  *
- * 증명하려는 것: (1) 재생성은 계획 화면이든 상담 초안이든 서버의 [같은 조건으로 다시 만들기]로 가고, 화면은 바뀐 제외
- * 목록만 보낸다 — 기간·범위·지시를 다시 조립하지 않는다. (2) 제외 목록은 같은 작성 흐름에서만 이어지고 새 기간에서는
- * 넘어가지 않는다. (3) 실패·늦은 응답에도 지금 초안과 화면이 모순되지 않는다.
+ * (2026-11-28) 예전에는 「이번만 빼기」·「이미 알아요」가 초안 전체를 모델로 다시 만들고, 그동안 확정을 막고, 실패하면
+ * 확정을 잠갔다. 이제 두 동작은 화면에서 바로 항목을 뺀다(모델 호출 없음). 전체 재생성은 ⋯의 [초안 다시 만들기]만 한다.
+ *
+ * 증명하려는 것: (1) 빼기·이미 알아요는 redraft를 부르지 않고 체크만 푼다. (2) 다시 만들기는 계획 화면이든 상담 초안이든
+ * 서버의 [같은 조건으로 다시 만들기]로 가고 기간·범위·지시를 다시 조립하지 않는다. (3) 서버에 남은 제외 목록은 같은 작성
+ * 흐름에서만 이어진다. (4) 실패·늦은 응답에도 지금 초안과 화면이 모순되지 않는다.
  */
 function item(proposalItemId, topicId, title) {
   return {
@@ -66,31 +70,34 @@ beforeEach(() => {
   schedulePreviewAPI.recompute.mockResolvedValue({ placedItems: [], unplacedItems: [] });
 });
 
-describe('T12 빼기 → 재생성 → 하나 복원 / 모두 복원', () => {
-  it('빼기는 제외 목록만 서버에 보내 같은 조건으로 다시 만들고, 되돌리기는 그 항목을 뺀 목록으로 다시 만든다', async () => {
+function checkboxOf(titleText) {
+  return within(screen.getByText(titleText).closest('li')).getAllByRole('checkbox')[0];
+}
+
+async function remake() {
+  openPlanMore();
+  await userEvent.click(screen.getByRole('button', { name: '초안 다시 만들기' }));
+}
+
+describe('T12 이번만 빼기 — 화면에서 바로', () => {
+  it('빼기는 모델을 부르지 않고 그 항목 체크만 풀며, 확정은 막히지 않는다. 되돌리기로 다시 넣는다', async () => {
     await openDraft();
-    planAPI.redraft
-      .mockResolvedValueOnce(draft(78, [LIST], { excluded: [{ topicId: 101, title: 'ADT와 복잡도' }] }))
-      .mockResolvedValueOnce(draft(79, [ADT, LIST]));
 
     await userEvent.click(buttonIn('자료구조 · ADT와 복잡도', '이번만 빼기'));
 
-    await waitFor(() => expect(planAPI.redraft).toHaveBeenCalledWith(77, expect.objectContaining({ excludeTopicIds: [101] })));
+    expect(planAPI.redraft).not.toHaveBeenCalled();
     expect(planAPI.createDraft).toHaveBeenCalledTimes(1);
-    expect(await screen.findByText(/이번 계획에서만 뺐어요/)).toBeInTheDocument();
-    expect(screen.getByText(/이번 계획에서만 뺀 항목: ADT와 복잡도/)).toBeInTheDocument();
-    expect(screen.queryByText('자료구조 · ADT와 복잡도')).not.toBeInTheDocument();
+    expect(checkboxOf('자료구조 · ADT와 복잡도')).not.toBeChecked();
+    expect(screen.getByText(/이번 계획에서 뺐어요/)).toBeInTheDocument();
+    expect(screen.getByRole('button', { name: '계획 확정' })).toBeEnabled();
+    // 두 번째 선택 단계가 없다.
+    expect(screen.queryByRole('group', { name: /빼는 방법/ })).not.toBeInTheDocument();
 
     await userEvent.click(screen.getByRole('button', { name: '되돌리기' }));
-
-    await waitFor(() => expect(planAPI.redraft).toHaveBeenLastCalledWith(78, expect.objectContaining({ excludeTopicIds: [] })));
-    expect(await screen.findByText('자료구조 · ADT와 복잡도')).toBeInTheDocument();
-    expect(screen.queryByText(/이번 계획에서만 뺀 항목/)).not.toBeInTheDocument();
-    // 되돌리기는 후보 자격을 돌려줄 뿐 — 모델이 다시 고른다는 약속을 하지 않는다.
-    expect(screen.getByText(/계획에 들어갈지는 AI가 다시 판단해요/)).toBeInTheDocument();
+    expect(checkboxOf('자료구조 · ADT와 복잡도')).toBeChecked();
   });
 
-  it('두 개를 뺀 초안에서 「모두 되돌리기」는 빈 제외 목록으로 다시 만든다', async () => {
+  it('서버에 남은 제외 목록이 있으면 「모두 되돌리기」는 빈 제외 목록으로 다시 만든다', async () => {
     await openDraft(draft(80, [item(9, 103, '자료구조 · 스택')],
       { excluded: [{ topicId: 101, title: 'ADT와 복잡도' }, { topicId: 102, title: '연결 리스트' }] }));
     planAPI.redraft.mockResolvedValueOnce(FULL);
@@ -103,13 +110,12 @@ describe('T12 빼기 → 재생성 → 하나 복원 / 모두 복원', () => {
 });
 
 describe('T13·T14 제외 목록의 범위', () => {
+  const WITH_EXCLUDED = draft(78, [LIST], { excluded: [{ topicId: 101, title: 'ADT와 복잡도' }] });
+
   it('T13 같은 화면에서 기간을 바꾸면 이전 제외 목록을 새 초안 요청에 싣지 않는다', async () => {
-    await openDraft();
-    planAPI.redraft.mockResolvedValueOnce(draft(78, [LIST], { excluded: [{ topicId: 101, title: 'ADT와 복잡도' }] }));
-    await userEvent.click(buttonIn('자료구조 · ADT와 복잡도', '이번만 빼기'));
+    await openDraft(WITH_EXCLUDED);
     await screen.findByText(/이번 계획에서만 뺀 항목/);
 
-    // 기간을 다른 프리셋으로 바꾼다 → 초안이 비고, 새로 만든다.
     const presets = screen.getAllByRole('button').filter((b) => b.className.includes('chip') && !b.className.includes('is-active'));
     await userEvent.click(presets[0]);
     planAPI.createDraft.mockResolvedValueOnce(FULL);
@@ -120,9 +126,7 @@ describe('T13·T14 제외 목록의 범위', () => {
   });
 
   it('T14 같은 흐름에서 [다시 만들기]로 초안을 비우고 다시 만들면 제외 목록을 이어 싣는다', async () => {
-    await openDraft();
-    planAPI.redraft.mockResolvedValueOnce(draft(78, [LIST], { excluded: [{ topicId: 101, title: 'ADT와 복잡도' }] }));
-    await userEvent.click(buttonIn('자료구조 · ADT와 복잡도', '이번만 빼기'));
+    await openDraft(WITH_EXCLUDED);
     await screen.findByText(/이번 계획에서만 뺀 항목/);
 
     openPlanMore();
@@ -147,31 +151,23 @@ describe('T15 상담 초안', () => {
     expect(screen.queryByText(/네트워크 항목만 제안받아요/)).not.toBeInTheDocument();
   });
 
-  it('빼기·이미 알아요·되돌리기가 상담 초안에서도 같은 의미로 동작하고, 화면이 기간·지시를 다시 조립하지 않는다', async () => {
+  it('빼기·이미 알아요는 상담 초안에서도 화면에서만 빼고, [초안 다시 만들기]는 서버의 같은 조건으로 간다', async () => {
     topicAPI.updateUserMark.mockResolvedValue({});
-    planAPI.redraft
-      .mockResolvedValueOnce(draft(91, [LIST], { source: 'CONVERSATION', excluded: [{ topicId: 101, title: 'ADT와 복잡도' }] }))
-      .mockResolvedValueOnce(draft(92, [], { source: 'CONVERSATION', excluded: [{ topicId: 101, title: 'ADT와 복잡도' }] }))
-      .mockResolvedValueOnce(draft(93, [LIST], { source: 'CONVERSATION', excluded: [{ topicId: 101, title: 'ADT와 복잡도' }] }));
+    planAPI.redraft.mockResolvedValueOnce(draft(91, [ADT, LIST], { source: 'CONVERSATION' }));
     render(<PlanCreateView projectTitles={PROJECT_TITLES} initialDraft={CONVERSATION} />);
     await screen.findByText('자료구조 · 연결 리스트');
     expect(screen.getByText(/AI 대화에서 만든 기간 계획이에요/)).toBeInTheDocument();
 
     await userEvent.click(buttonIn('자료구조 · ADT와 복잡도', '이번만 빼기'));
-    await waitFor(() => expect(planAPI.redraft).toHaveBeenCalledWith(90, expect.objectContaining({ excludeTopicIds: [101] })));
-
-    // 다시 만든 초안(연결 리스트만 남음)이 온 뒤에 그 항목을 「이미 알아요」로 표시한다.
-    await waitFor(() => expect(screen.queryByText('자료구조 · ADT와 복잡도')).not.toBeInTheDocument());
     await userEvent.click(buttonIn('자료구조 · 연결 리스트', '이미 알아요'));
     await waitFor(() => expect(topicAPI.updateUserMark).toHaveBeenCalledWith(102, 'KNOWN'));
-    await waitFor(() => expect(planAPI.redraft).toHaveBeenCalledWith(91, expect.objectContaining({})));
-    // 다시 만든 뒤에도 상담 초안이다 — 화면의 기간 입력으로 바뀌지 않는다.
-    expect(screen.getByText(/AI 대화에서 만든 기간 계획이에요/)).toBeInTheDocument();
+    expect(planAPI.redraft).not.toHaveBeenCalled();
+    await waitFor(() => expect(checkboxOf('자료구조 · 연결 리스트')).not.toBeChecked());
 
-    await userEvent.click(screen.getByRole('button', { name: '되돌리기' }));
-    await waitFor(() => expect(topicAPI.updateUserMark).toHaveBeenLastCalledWith(102, null));
-    await waitFor(() => expect(planAPI.redraft).toHaveBeenLastCalledWith(92, expect.objectContaining({})));
-    expect(await screen.findByText('자료구조 · 연결 리스트')).toBeInTheDocument();
+    await remake();
+    await waitFor(() => expect(planAPI.redraft).toHaveBeenCalledWith(90, expect.objectContaining({})));
+    // 다시 만든 뒤에도 상담 초안이다 — 화면의 기간 입력으로 바뀌지 않는다.
+    expect(await screen.findByText(/AI 대화에서 만든 기간 계획이에요/)).toBeInTheDocument();
     expect(planAPI.createDraft).not.toHaveBeenCalled();
   });
 });
@@ -186,7 +182,7 @@ describe('다시 만든 초안으로 옮기는 검토 상태', () => {
     const adjust2 = { ...adjust, proposalItemId: 8 };
     planAPI.redraft.mockResolvedValueOnce(draft(91, [item(6, 102, '자료구조 · 연결 리스트'), adjust2]));
 
-    await userEvent.click(buttonIn('자료구조 · ADT와 복잡도', '이번만 빼기'));
+    await remake();
 
     await screen.findByText(/이전 초안에서 뺀 새 항목 1개는 다시 만든 초안에 그대로 옮기지 못했어요/);
     expect(screen.getByRole('checkbox', { name: /연결 리스트 줄이기/ })).not.toBeChecked();
@@ -194,68 +190,55 @@ describe('다시 만든 초안으로 옮기는 검토 상태', () => {
   });
 });
 
-describe('새 운영 경로의 「이미 알아요」', () => {
-  /*
-   * 전략이 있는 초안(새 AI 경로는 전략을 항상 갖는다)도 요청이 저장돼 있으면(redraftable) 같은 조건으로 다시 만들기로
-   * 간다. 전략 유무로 옛 조각 재생성(items:regenerate)에 빠지면 지시·과목 범위·상담 합의·기존 항목 조정이 전부 사라진다.
-   */
-  it('전략이 있어도 redraftable이면 공통 redraft를 부르고 옛 items:regenerate는 부르지 않는다', async () => {
+describe('「이미 알아요」', () => {
+  it('표식을 저장하고 화면에서 바로 뺀다 — redraft도 옛 items:regenerate도 부르지 않는다', async () => {
     const withStrategy = { ...FULL, strategy: { goal: '다음 수업 따라잡기', keptDecisions: ['자료구조 우선'], courses: [], topics: [] } };
     await openDraft(withStrategy);
     topicAPI.updateUserMark.mockResolvedValue({});
-    planAPI.redraft.mockResolvedValueOnce({ ...draft(91, [LIST]), strategy: withStrategy.strategy });
 
     await userEvent.click(buttonIn('자료구조 · ADT와 복잡도', '이미 알아요'));
 
     await waitFor(() => expect(topicAPI.updateUserMark).toHaveBeenCalledWith(101, 'KNOWN'));
-    await waitFor(() => expect(planAPI.redraft).toHaveBeenCalledWith(77, expect.objectContaining({})));
+    await waitFor(() => expect(checkboxOf('자료구조 · ADT와 복잡도')).not.toBeChecked());
+    expect(planAPI.redraft).not.toHaveBeenCalled();
     expect(planAPI.regenerateItems).not.toHaveBeenCalled();
-    // 새 초안 id가 화면과 복구 상태에 함께 반영된다.
-    expect(await screen.findByText('자료구조 · 연결 리스트')).toBeInTheDocument();
-    expect(sessionStorage.getItem('plan.create.openProposalId')).toBe('91');
+    expect(screen.getByRole('button', { name: '계획 확정' })).toBeEnabled();
   });
 
-  it('요청이 저장되지 않은 옛 초안(전략 있음)만 옛 조각 재생성으로 간다', async () => {
-    const legacy = { ...FULL, strategy: { goal: '옛 판단', courses: [], topics: [] },
-      requestContext: { ...FULL.requestContext, redraftable: false } };
-    await openDraft(legacy);
+  it('T17 되돌리기는 표식을 지우고 항목을 다시 넣는다', async () => {
+    await openDraft();
     topicAPI.updateUserMark.mockResolvedValue({});
-    planAPI.regenerateItems.mockResolvedValueOnce({ ...legacy, proposalId: 88 });
+
+    await userEvent.click(buttonIn('자료구조 · ADT와 복잡도', '이미 알아요'));
+    expect(await screen.findByText(/다음 계획부터도 이 내용은 건너뛸게요/)).toBeInTheDocument();
+
+    await userEvent.click(screen.getByRole('button', { name: '되돌리기' }));
+
+    await waitFor(() => expect(topicAPI.updateUserMark).toHaveBeenLastCalledWith(101, null));
+    expect(checkboxOf('자료구조 · ADT와 복잡도')).toBeChecked();
+  });
+
+  it('표식 저장이 실패하면 항목을 빼지 않고 알린다', async () => {
+    await openDraft();
+    topicAPI.updateUserMark.mockRejectedValueOnce(new Error('저장 실패'));
 
     await userEvent.click(buttonIn('자료구조 · ADT와 복잡도', '이미 알아요'));
 
-    await waitFor(() => expect(planAPI.regenerateItems).toHaveBeenCalledWith(77));
-    expect(planAPI.redraft).not.toHaveBeenCalled();
+    expect(await screen.findByText('저장 실패')).toBeInTheDocument();
+    expect(checkboxOf('자료구조 · ADT와 복잡도')).toBeChecked();
   });
 });
 
 describe('T16 실패와 응답 순서 역전', () => {
-  it('다시 만들기가 실패하면 지금 초안과 제외 목록을 그대로 두고 알린다', async () => {
+  it('다시 만들기가 실패하면 지금 초안을 그대로 두고 알리며, 확정은 막히지 않는다', async () => {
     await openDraft();
     planAPI.redraft.mockRejectedValueOnce(new Error('계획에 쓸 자료를 고르지 못했습니다. 잠시 뒤 다시 시도해 주세요'));
 
-    await userEvent.click(buttonIn('자료구조 · ADT와 복잡도', '이번만 빼기'));
+    await remake();
 
     expect(await screen.findByRole('alert')).toHaveTextContent('자료를 고르지 못했습니다');
     expect(screen.getByText('자료구조 · ADT와 복잡도')).toBeInTheDocument();
-    expect(screen.queryByText(/이번 계획에서만 뺀 항목/)).not.toBeInTheDocument();
     expect(screen.getByRole('button', { name: '계획 확정' })).toBeEnabled();
-  });
-
-  it('「이미 알아요」 뒤 다시 만들기가 실패하면 옛 초안을 확정하지 못하게 막고, 다시 만들면 풀린다', async () => {
-    await openDraft();
-    topicAPI.updateUserMark.mockResolvedValue({});
-    planAPI.redraft.mockRejectedValueOnce(new Error('timeout')).mockResolvedValueOnce(draft(78, [LIST]));
-
-    await userEvent.click(buttonIn('자료구조 · ADT와 복잡도', '이미 알아요'));
-
-    expect(await screen.findByText(/표시는 저장했지만 초안에 아직 반영하지 못했어요/)).toBeInTheDocument();
-    expect(screen.getByRole('button', { name: '계획 확정' })).toBeDisabled();
-
-    await userEvent.click(screen.getByRole('button', { name: '초안 다시 만들기' }));
-    await waitFor(() => expect(planAPI.redraft).toHaveBeenCalledTimes(2));
-    await waitFor(() => expect(screen.getByRole('button', { name: '계획 확정' })).toBeEnabled());
-    expect(screen.queryByText(/초안에 아직 반영하지 못했어요/)).not.toBeInTheDocument();
   });
 
   it('다시 만드는 사이 기간을 바꾸면 늦게 온 응답이 새 화면을 덮지 않는다', async () => {
@@ -263,8 +246,10 @@ describe('T16 실패와 응답 순서 역전', () => {
     let resolveLate;
     planAPI.redraft.mockImplementationOnce(() => new Promise((r) => { resolveLate = r; }));
 
-    await userEvent.click(buttonIn('자료구조 · ADT와 복잡도', '이번만 빼기'));
+    await remake();
     await waitFor(() => expect(planAPI.redraft).toHaveBeenCalled());
+    // 다시 만드는 동안은 확정을 막는다(옛·새 초안이 섞이지 않게) — 남겨 둔 잠금.
+    expect(screen.getByRole('button', { name: '계획 확정' })).toBeDisabled();
     const presets = screen.getAllByRole('button').filter((b) => b.className.includes('chip') && !b.className.includes('is-active'));
     await userEvent.click(presets[0]);
     expect(screen.queryByText('자료구조 · ADT와 복잡도')).not.toBeInTheDocument();
@@ -278,26 +263,8 @@ describe('T16 실패와 응답 순서 역전', () => {
   });
 });
 
-describe('T17 이미 알아요 되돌리기', () => {
-  it('표식을 지우고 같은 조건으로 다시 만들어 현재 계획에 반영한다', async () => {
-    await openDraft();
-    topicAPI.updateUserMark.mockResolvedValue({});
-    planAPI.redraft.mockResolvedValueOnce(draft(78, [LIST])).mockResolvedValueOnce(draft(79, [ADT, LIST]));
-
-    await userEvent.click(buttonIn('자료구조 · ADT와 복잡도', '이미 알아요'));
-    await waitFor(() => expect(planAPI.redraft).toHaveBeenCalledWith(77, expect.objectContaining({})));
-    expect(await screen.findByText(/다음 계획부터도 이 내용은 건너뛸게요/)).toBeInTheDocument();
-
-    await userEvent.click(screen.getByRole('button', { name: '되돌리기' }));
-
-    await waitFor(() => expect(topicAPI.updateUserMark).toHaveBeenLastCalledWith(101, null));
-    await waitFor(() => expect(planAPI.redraft).toHaveBeenLastCalledWith(78, expect.objectContaining({})));
-    expect(await screen.findByText('자료구조 · ADT와 복잡도')).toBeInTheDocument();
-  });
-});
-
 describe('구간만 인용한 항목의 학습 항목 찾기', () => {
-  it('TOPIC 인용이 없어도 구간의 parentSourceId로 학습 항목을 찾아 「이번만 빼기」를 붙인다', async () => {
+  it('TOPIC 인용이 없어도 구간의 parentSourceId로 학습 항목을 찾아 「이미 알아요」를 붙인다', async () => {
     const noTopic = draft(95, [item(5, null, '자료구조 · 연결 리스트 삭제 실습')]);
     planAPI.draftProvenance.mockResolvedValue({
       items: [{ proposalItemId: 5, refIds: ['s7'] }],
@@ -306,13 +273,14 @@ describe('구간만 인용한 항목의 학습 항목 찾기', () => {
         { refId: 's7', sourceType: 'MATERIAL_SECTION', sourceId: 40, parentSourceId: 102, promptLine: '· [문제] 삭제 실습 (p.36) [s7]' },
       ],
     });
-    planAPI.redraft.mockResolvedValueOnce(draft(96, []));
+    topicAPI.updateUserMark.mockResolvedValue({});
     await openDraft(noTopic);
 
     // 근거(provenance)가 도착해야 학습 항목을 찾을 수 있다 — 그때까지 기다린다.
-    await userEvent.click(await waitFor(() => buttonIn('자료구조 · 연결 리스트 삭제 실습', '이번만 빼기')));
+    await userEvent.click(await waitFor(() => buttonIn('자료구조 · 연결 리스트 삭제 실습', '이미 알아요')));
 
-    await waitFor(() => expect(planAPI.redraft).toHaveBeenCalledWith(95, expect.objectContaining({ excludeTopicIds: [102] })));
+    await waitFor(() => expect(topicAPI.updateUserMark).toHaveBeenCalledWith(102, 'KNOWN'));
+    expect(planAPI.redraft).not.toHaveBeenCalled();
   });
 });
 

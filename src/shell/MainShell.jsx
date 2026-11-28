@@ -327,11 +327,16 @@ export default function MainShell({ user, onLogout }) {
     }
   }, []);
 
-  const ask = useCallback((text) => {
+  /**
+   * AI에게 묻기. 기본은 입력창만 채운다(사용자가 덧붙여야 하는 글 — 예: 「질문」에 답할게요: ).
+   * (2026-11-28) 예전에는 모든 버튼이 입력창만 채웠다. 이제 의도가 분명한 버튼(이어하기·이 자료로 질문·다시 조정 요청 등)은
+   * { send: true }로 바로 보낸다.
+   */
+  const ask = useCallback((text, { send = false } = {}) => {
     setAiOpen(true);
     // 좁은 화면에서는 옆 칸(시트)이 대화를 가리고 있다 — 닫아야 채워진 입력창이 보인다.
     setOpenPane(null);
-    setPrefill({ text, nonce: Date.now() });
+    setPrefill({ text, send, nonce: Date.now() });
   }, []);
 
   /** 입력창을 채우지 않고 대화로 돌아오기만 한다([계속 상담]). 쓰던 글은 그대로다. */
@@ -471,12 +476,8 @@ export default function MainShell({ user, onLogout }) {
   /*
    * 좁은 화면에서 입력창 위에 늘 보이는 한 줄. 빠진 프로젝트·가정한 시간·낡은 초안은 시트를 열지 않아도 보인다.
    */
-  const draftNotice = useMemo(() => {
-    const base = draftCoverageNotice(consultDraft.draft, formatMinutes);
-    if (!base) return null;
-    const alreadySaid = consultDraft.draft?.freshness?.state === 'STALE';
-    return consultDraft.stale && !alreadySaid ? `${base} · 최신 답변 반영 전` : base;
-  }, [consultDraft.draft, consultDraft.stale]);
+  // (2026-11-28) 예전에는 여기에도 " · 최신 답변 반영 전"을 붙여 초안 요약의 경고와 두 번 말했다. 이제 요약 쪽 한 줄만 남긴다.
+  const draftNotice = useMemo(() => draftCoverageNotice(consultDraft.draft, formatMinutes) || null, [consultDraft.draft]);
   /*
    * 범위·자료는 화면 폭과 상관없이 늘 서랍(좁으면 시트)이다 — 계획을 세우는 동안 늘 볼 정보가 아니라
    * 확인·조정할 때만 여는 정보라서 칸을 내주지 않는다(handoff plan-experience-plan-2026-11-20 §1의 1단계).
@@ -825,7 +826,7 @@ export default function MainShell({ user, onLogout }) {
           executionItemId={workspaceItemId}
           onClose={() => setWorkspaceItemId(null)}
           onChanged={refreshAll}
-          onAskAi={(text) => { setWorkspaceItemId(null); ask(text); }}
+          onAskAi={(text, opts) => { setWorkspaceItemId(null); ask(text, opts); }}
         />
       )}
     </div>

@@ -3,6 +3,8 @@
  *
  * 서버가 중요한 해석이 생겼을 때만 보낸다. 없으면 이 카드도 없다.
  *
+ * (2026-11-28) 예전에는 줄마다 [조금 달라요]를 단 목록이 늘 펼쳐져 있었다. 이제 한 줄 요약으로 접혀 있고 누르면 펼친다.
+ *
  * ★ 줄마다 근거를 평범한 말로 붙인다(내가 말한 것 / 내 자기평가 / 실행 기록에서 확인 / AI 추정 · 확인 전).
  *   추정이 내가 한 말과 같은 무게로 읽히면, 틀린 추정이 사실처럼 계획에 들어간다.
  * ★ [조금 달라요]는 확인 창 없이 그 자리에서 고친다. 기억(MEMORY)은 곧바로 저장하고, 이번 대화의
@@ -10,7 +12,7 @@
  */
 
 import { useState } from 'react';
-import { Loader2 } from 'lucide-react';
+import { ChevronDown, ChevronRight, Loader2 } from 'lucide-react';
 import { UNDERSTANDING_EVIDENCE_LABEL } from './consultLabels.js';
 import { FACT_KIND_LABEL } from '../lib/studyLabels.js';
 
@@ -19,6 +21,7 @@ export default function ConsultUnderstandingCard({ lines = [], onEdit, onRestate
   const [editingId, setEditingId] = useState(null);
   const [text, setText] = useState('');
   const [state, setState] = useState({}); // id -> { status: 'saving'|'fixed'|'error', message, content }
+  const [open, setOpen] = useState(false);
 
   if (!lines || lines.length === 0) return null;
 
@@ -49,7 +52,17 @@ export default function ConsultUnderstandingCard({ lines = [], onEdit, onRestate
 
   return (
     <section className="consult-understanding" aria-label="내가 이해한 내용">
-      <p className="consult-understanding-head">내가 이해한 내용</p>
+      <button type="button" className="consult-understanding-head" aria-expanded={open}
+        onClick={() => setOpen((v) => !v)}>
+        {open ? <ChevronDown size={13} aria-hidden="true" /> : <ChevronRight size={13} aria-hidden="true" />}
+        내가 이해한 내용
+        {!open && (
+          <span className="consult-understanding-summary">
+            {' · '}{state[lines[0].id]?.content ?? lines[0].text}{lines.length > 1 ? ` 외 ${lines.length - 1}개` : ''}
+          </span>
+        )}
+      </button>
+      {open && (
       <ul>
         {lines.map((line) => {
           const lineState = state[line.id];
@@ -98,6 +111,7 @@ export default function ConsultUnderstandingCard({ lines = [], onEdit, onRestate
           );
         })}
       </ul>
+      )}
     </section>
   );
 }

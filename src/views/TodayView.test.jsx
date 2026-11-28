@@ -71,6 +71,8 @@ function freezeAt(hour, minute) {
 
 beforeEach(() => {
   vi.clearAllMocks();
+  // 지난 일정 띠를 닫은 기록은 날짜별로 브라우저에 남는다 — 테스트끼리 새지 않게 비운다.
+  localStorage.clear();
   executionItemAPI.move.mockResolvedValue({});
   executionItemAPI.reduce.mockResolvedValue({ version: 1 });
   executionItemAPI.hold.mockResolvedValue({});
@@ -97,16 +99,31 @@ describe('지금 영역', () => {
     ]);
 
     expect(screen.queryByText('지금 잡힌 것이 없어요')).not.toBeInTheDocument();
-    expect(screen.getByText('예정 시간이 지난 일정이 3개 있어요')).toBeInTheDocument();
-    expect(screen.getByRole('button', { name: '남은 오늘 다시 잡기' })).toBeInTheDocument();
-    expect(screen.getByRole('button', { name: '그대로 둘게요' })).toBeInTheDocument();
+    expect(screen.getByText('예정 시간이 지난 일정 3개')).toBeInTheDocument();
+    expect(screen.getByRole('button', { name: '다시 잡기' })).toBeInTheDocument();
+    expect(screen.getByRole('button', { name: '지난 일정 안내 닫기' })).toBeInTheDocument();
+  });
+
+  // (2026-11-28) 예전 블록은 지난 항목 수가 바뀌면 다시 펼쳐졌다. 이제 한 줄 띠이고, 닫으면 그날은 닫힌 채다.
+  it('지난 일정 띠는 한 줄이고, 닫으면 그날은 다시 그려도(지난 항목이 늘어도) 닫힌 채다', async () => {
+    freezeAt(15, 40);
+    const user = userEvent.setup();
+    const { unmount } = renderToday([timed(1, '아침 루틴', '10:00', '10:15'), timed(4, '알바', '17:00', '23:00')]);
+
+    await user.click(screen.getByRole('button', { name: '지난 일정 안내 닫기' }));
+    expect(screen.queryByText('예정 시간이 지난 일정 1개')).not.toBeInTheDocument();
+    unmount();
+
+    renderToday([timed(1, '아침 루틴', '10:00', '10:15'), timed(2, '점심 정리', '12:00', '12:30')]);
+    expect(screen.queryByText(/예정 시간이 지난 일정 \d개/)).not.toBeInTheDocument();
+    expect(screen.queryByRole('button', { name: '다시 잡기' })).not.toBeInTheDocument();
   });
 
   it('앞으로 올 일정은 지난 항목으로 세지 않는다', () => {
     freezeAt(15, 40);
     renderToday([timed(1, '아침 루틴', '10:00', '10:15'), timed(4, '알바', '17:00', '23:00')]);
 
-    expect(screen.getByText('예정 시간이 지난 일정이 1개 있어요')).toBeInTheDocument();
+    expect(screen.getByText('예정 시간이 지난 일정 1개')).toBeInTheDocument();
   });
 
   it('오늘 아무것도 없으면 직접 추가와 AI 정리를 제안한다', () => {
@@ -156,7 +173,7 @@ describe('다시 잡기 검토', () => {
     const user = userEvent.setup();
     renderToday([timed(1, '아침 루틴', '10:00', '10:15'), timed(4, '알바', '17:00', '23:00')]);
 
-    await user.click(screen.getByRole('button', { name: '남은 오늘 다시 잡기' }));
+    await user.click(screen.getByRole('button', { name: '다시 잡기' }));
 
     expect(screen.getByLabelText('오늘 계획 다시 잡기')).toBeInTheDocument();
     expect(executionItemAPI.move).not.toHaveBeenCalled();
@@ -169,7 +186,7 @@ describe('다시 잡기 검토', () => {
     const user = userEvent.setup();
     renderToday([timed(1, '아침 루틴', '10:00', '10:15')]);
 
-    await user.click(screen.getByRole('button', { name: '남은 오늘 다시 잡기' }));
+    await user.click(screen.getByRole('button', { name: '다시 잡기' }));
     await user.click(screen.getByRole('button', { name: '취소' }));
 
     await waitFor(() => expect(screen.queryByLabelText('오늘 계획 다시 잡기')).not.toBeInTheDocument());
@@ -183,7 +200,7 @@ describe('다시 잡기 검토', () => {
     const onRefresh = vi.fn();
     renderToday([timed(1, '아침 루틴', '10:00', '10:15', { estimatedMinutes: 15 })], { onRefresh });
 
-    await user.click(screen.getByRole('button', { name: '남은 오늘 다시 잡기' }));
+    await user.click(screen.getByRole('button', { name: '다시 잡기' }));
     await user.click(screen.getByRole('button', { name: /이대로 적용/ }));
 
     await waitFor(() => expect(executionItemAPI.move).toHaveBeenCalledTimes(1));
@@ -200,7 +217,7 @@ describe('다시 잡기 검토', () => {
     const user = userEvent.setup();
     renderToday([timed(1, '아침 루틴', '10:00', '10:15', { estimatedMinutes: 15 })], { onRefresh: vi.fn() });
 
-    await user.click(screen.getByRole('button', { name: '남은 오늘 다시 잡기' }));
+    await user.click(screen.getByRole('button', { name: '다시 잡기' }));
     await user.click(screen.getByRole('button', { name: '기상 늦음' }));
     await user.click(screen.getByRole('button', { name: /이대로 적용/ }));
 
@@ -208,18 +225,20 @@ describe('다시 잡기 검토', () => {
       expect.objectContaining({ reason: '다시 잡기: 기상 늦음' })));
   });
 
-  it('AI에게 다시 조정 요청은 입력창을 채우기만 하고 초안을 만들지 않는다', async () => {
+  // (2026-11-28) 예전에는 입력창만 채웠다. 이제 바로 보내라고({ send: true }) 넘긴다. 초안은 여전히 확인 뒤에만 적용된다.
+  it('AI에게 다시 조정 요청은 바로 보내도록 넘기고, 여기서 일정을 바꾸지 않는다', async () => {
     freezeAt(15, 40);
     const user = userEvent.setup();
     const onAsk = vi.fn();
     renderToday([timed(1, '아침 루틴', '10:00', '10:15'), timed(4, '알바', '17:00', '23:00')], { onAsk });
 
-    await user.click(screen.getByRole('button', { name: '남은 오늘 다시 잡기' }));
+    await user.click(screen.getByRole('button', { name: '다시 잡기' }));
     await user.click(screen.getByRole('button', { name: /AI에게 다시 조정 요청/ }));
 
     expect(onAsk).toHaveBeenCalledTimes(1);
     expect(onAsk.mock.calls[0][0]).toContain('남은 오늘을 다시 잡아줘');
     expect(onAsk.mock.calls[0][0]).toContain('17:00');
+    expect(onAsk.mock.calls[0][1]).toEqual({ send: true });
     expect(executionItemAPI.move).not.toHaveBeenCalled();
   });
 });
@@ -301,15 +320,16 @@ describe('실제 소요시간 기록', () => {
     executionItemAPI.partial.mockResolvedValue({});
   });
 
-  it('완료를 누르면 바로 보내지 않고 실제 시간을 묻는다', async () => {
+  // (2026-11-28) 예전에는 [완료]가 실제 시간을 먼저 물었다. 이제 한 번에 완료하고, 시간은 [시간 적고 완료]로 적는다.
+  it('완료를 누르면 시간을 묻지 않고 바로 완료한다(시간 미기록)', async () => {
     freezeAt(15, 50);
     const user = userEvent.setup();
     renderToday([planned()], { onRefresh: vi.fn() });
 
     await user.click(screen.getByRole('button', { name: '완료' }));
 
-    expect(screen.getByText('실제로 얼마나 걸렸어요?')).toBeInTheDocument();
-    expect(executionItemAPI.complete).not.toHaveBeenCalled();
+    expect(screen.queryByText('실제로 얼마나 걸렸어요?')).not.toBeInTheDocument();
+    await waitFor(() => expect(executionItemAPI.complete).toHaveBeenCalledWith(1, 0, {}));
   });
 
   it('예상 시간을 기본값이나 추천 버튼으로 내밀지 않는다', async () => {
@@ -317,7 +337,7 @@ describe('실제 소요시간 기록', () => {
     const user = userEvent.setup();
     renderToday([planned()], { onRefresh: vi.fn() });
 
-    await user.click(screen.getByRole('button', { name: '완료' }));
+    await user.click(screen.getByRole('button', { name: '시간 적고 완료' }));
 
     // 45분짜리 항목이지만 입력칸은 비어 있어야 한다 — 보여주면 그 근처를 고르게 된다.
     expect(screen.getByLabelText('실제 걸린 시간(분)')).toHaveValue(null);
@@ -330,7 +350,7 @@ describe('실제 소요시간 기록', () => {
     const onRefresh = vi.fn();
     renderToday([planned()], { onRefresh });
 
-    await user.click(screen.getByRole('button', { name: '완료' }));
+    await user.click(screen.getByRole('button', { name: '시간 적고 완료' }));
     await user.type(screen.getByLabelText('실제 걸린 시간(분)'), '70');
     await user.click(screen.getByRole('button', { name: '완료 기록' }));
 
@@ -343,7 +363,7 @@ describe('실제 소요시간 기록', () => {
     const user = userEvent.setup();
     renderToday([planned()], { onRefresh: vi.fn() });
 
-    await user.click(screen.getByRole('button', { name: '완료' }));
+    await user.click(screen.getByRole('button', { name: '시간 적고 완료' }));
     await user.click(screen.getByRole('button', { name: '모르겠어요' }));
 
     await waitFor(() => expect(executionItemAPI.complete).toHaveBeenCalledWith(1, 0, {}));
@@ -383,7 +403,7 @@ describe('실제 소요시간 기록', () => {
     const user = userEvent.setup();
     renderToday([planned()], { onRefresh: vi.fn() });
 
-    await user.click(screen.getByRole('button', { name: '완료' }));
+    await user.click(screen.getByRole('button', { name: '시간 적고 완료' }));
     await user.type(screen.getByLabelText('실제 걸린 시간(분)'), value);
 
     expect(screen.getByRole('button', { name: '완료 기록' })).toBeDisabled();
@@ -396,7 +416,7 @@ describe('실제 소요시간 기록', () => {
     executionItemAPI.complete.mockRejectedValue(new Error('서버가 응답하지 않습니다'));
     renderToday([planned()], { onRefresh: vi.fn() });
 
-    await user.click(screen.getByRole('button', { name: '완료' }));
+    await user.click(screen.getByRole('button', { name: '시간 적고 완료' }));
     await user.type(screen.getByLabelText('실제 걸린 시간(분)'), '70');
     await user.click(screen.getByRole('button', { name: '완료 기록' }));
 
@@ -416,7 +436,7 @@ describe('실제 소요시간 기록', () => {
     executionItemAPI.complete.mockRejectedValue(conflict);
     renderToday([planned()], { onRefresh: vi.fn() });
 
-    await user.click(screen.getByRole('button', { name: '완료' }));
+    await user.click(screen.getByRole('button', { name: '시간 적고 완료' }));
     await user.type(screen.getByLabelText('실제 걸린 시간(분)'), '70');
     await user.click(screen.getByRole('button', { name: '완료 기록' }));
 
@@ -499,8 +519,8 @@ describe('반복 일정 반영', () => {
       renderToday([timed(1, '아침 루틴', '10:00', '10:15')], { occurrences: [webClass()] });
 
       expect(screen.getByText('진행 중')).toBeInTheDocument();
-      expect(screen.getByText(/예정 시간이 지난 일정이 1개 있어요/)).toBeInTheDocument();
-      expect(screen.getByRole('button', { name: '남은 오늘 다시 잡기' })).toBeInTheDocument();
+      expect(screen.getByText('예정 시간이 지난 일정 1개')).toBeInTheDocument();
+      expect(screen.getByRole('button', { name: '다시 잡기' })).toBeInTheDocument();
     });
   });
 
@@ -643,7 +663,7 @@ describe('틀어졌을 때 — 앱이 먼저 띄우는 카드', () => {
   it('지난 일정 카드는 「지금」보다 위에 있다', () => {
     freezeAt(21, 10);
     renderToday([timed(1, '소켓 서버 과제', '19:00', '20:30'), timed(2, '회로도 확인', '21:00', '21:20')]);
-    const card = screen.getByText('예정 시간이 지난 일정이 1개 있어요');
+    const card = screen.getByText('예정 시간이 지난 일정 1개');
     const now = screen.getByRole('heading', { name: '지금' });
     expect(card.compareDocumentPosition(now) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
   });
@@ -652,7 +672,6 @@ describe('틀어졌을 때 — 앱이 먼저 띄우는 카드', () => {
     freezeAt(21, 10);
     renderToday([timed(1, '소켓 서버 과제', '19:00', '20:30'), timed(2, '영어회화 스크립트', '19:30', '20:00')]);
     expect(screen.getAllByText(/같은 시각에 다른 일정/).length).toBeGreaterThan(0);
-    expect(screen.getByText(/고르기 전에는 아무것도 바뀌지 않아요/)).toBeInTheDocument();
   });
 
   it('수업 직후 자리면 바로 이어 붙은 자리라고 말한다', () => {

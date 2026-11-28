@@ -164,6 +164,8 @@ describe('질문 선택지의 뜻', () => {
     });
 
     card = await screen.findByRole('region', { name: 'AI의 질문' });
+    // (2026-11-28) 벗어나기 버튼은 ⋯ 안에 있다.
+    await user.click(within(card).getByRole('button', { name: '다르게 답하기 더 보기' }));
     await user.click(within(card).getByRole('button', { name: '내 자료에서 찾아봐' }));
     await waitFor(() => expect(conversationAPI.sendMessage).toHaveBeenCalledTimes(3));
     expect(conversationAPI.sendMessage.mock.calls[2][1]).toMatchObject({
