@@ -541,7 +541,10 @@ export default function AiPanel({
             setMessages((prev) => prev.map((m) =>
               (m.key === streamingKey ? { ...m, reading: data?.label || '확인 중' } : m)));
           } else if (eventName === 'change_bundle.ready') {
-            setChangeBundles((prev) => [...prev.filter((b) => b.bundleId !== data?.bundleId), data]);
+            // 새 묶음이 이전 제안을 대체했으면(같은 일정을 다시 잡아 달라고 한 경우) 닫힌 이전 카드를 내린다.
+            const replaced = data?.replacedBundleIds ?? [];
+            setChangeBundles((prev) => [
+              ...prev.filter((b) => b.bundleId !== data?.bundleId && !replaced.includes(b.bundleId)), data]);
           } else if (eventName === 'evidence.reading') {
             /*
              * AI가 자료를 더 읽는 중이다. 앞서 흘러온 "…확인해 볼게요"는 답이 아니므로 지우고, 서버가 실제로 읽는 대상을
