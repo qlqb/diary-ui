@@ -178,7 +178,7 @@ export default function TopicDetail({ courseTitle, ancestors, topic, onProgressC
           <GraduationCap size={14} /> {NEXT_ACTION_LABEL[topic.progressStatus]}
         </Button>
         <Button type="button" className="topic-detail-tutor-btn" onClick={() => onStartTutor?.(topic)}>
-          <MessageCircleQuestion size={14} /> AI 과외 시작
+          <MessageCircleQuestion size={14} /> 같이 공부
         </Button>
       </div>
     </div>

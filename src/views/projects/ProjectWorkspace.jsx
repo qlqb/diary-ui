@@ -13,7 +13,7 @@
  * 하고 싶을 때만 누르는 별도 선택지이고, 검수를 마쳐야 질문할 수 있는 구조가 아니다.
  */
 
-import { useCallback, useEffect, useRef, useState } from 'react';
+import { useCallback, useContext, useEffect, useRef, useState } from 'react';
 import {
   ArrowLeft, FileText, Sparkles, Upload, Archive, Pencil, Loader2, Link2, X,
   MessageSquare, MoreHorizontal, Unlink, Download,
@@ -24,6 +24,7 @@ import ProjectLearningMap from '../learning/ProjectLearningMap.jsx';
 import MaterialReview from '../learning/MaterialReview.jsx';
 import TextbookPanel from './TextbookPanel.jsx';
 import StudyStatePanel from './StudyStatePanel.jsx';
+import { ItemWorkspaceContext } from '../today/itemWorkspaceContext.js';
 import ClassCheckPanel from '../classcheck/ClassCheckPanel.jsx';
 import MaterialWeekReview from '../learning/MaterialWeekReview.jsx';
 import { weekApi } from '../learning/materialWeekApi.js';
@@ -104,6 +105,8 @@ export default function ProjectWorkspace({
   onCreatePlan, onOpenPlan, onItemDeleted,
   onOpenConsult = null, initialSection = null,
 }) {
+  /** 같이 공부로 들어가는 길(셸이 준다). 셸 밖(단독 테스트)에서는 없다. */
+  const studyHub = useContext(ItemWorkspaceContext);
   const [project, setProject] = useState(null);
   const [currentPlan, setCurrentPlan] = useState(null);
   const [planItems, setPlanItems] = useState([]);
@@ -367,7 +370,11 @@ export default function ProjectWorkspace({
         <div className="project-ask-row">
           {nextPlanItem && (
             <Button size="xs" type="button"
-              onClick={() => onAsk(`${nextPlanItem.title} 이어서 하려고 해. 어디부터 보면 좋을까?`, { send: true })}>
+              onClick={() => {
+                // 그 항목으로 같이 공부를 열고(할 일·자료가 옆에 선다), 늘 보내던 첫 말을 그대로 보낸다.
+                studyHub?.study?.(nextPlanItem);
+                onAsk(`${nextPlanItem.title} 이어서 하려고 해. 어디부터 보면 좋을까?`, { send: true });
+              }}>
               <Sparkles size={13} /> 이어하기
             </Button>
           )}

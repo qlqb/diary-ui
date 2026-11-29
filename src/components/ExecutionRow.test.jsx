@@ -13,6 +13,7 @@ import userEvent from '@testing-library/user-event';
 vi.mock('../views/plan/ExecutionItemEvidence.jsx', () => ({ default: () => null }));
 
 import ExecutionRow from './ExecutionRow.jsx';
+import { ItemWorkspaceContext } from '../views/today/itemWorkspaceContext.js';
 
 const ITEM = {
   executionItemId: 11, title: '연결 리스트 예제 풀기', scheduledDate: '2026-09-19', startTime: null, endTime: null,
@@ -132,5 +133,50 @@ describe('ExecutionRow - 걸린 점(선택)', () => {
     await user.click(screen.getByRole('button', { name: '시간 적고 완료' }));
     expect(screen.getByText(/비워 두면 "시간 미기록"이에요/)).toBeInTheDocument();
     expect(screen.getByLabelText('실제 걸린 시간(분)')).toHaveValue(null);
+  });
+});
+
+describe('ExecutionRow - 같이 공부로 들어가기', () => {
+  const COURSE_ITEM = { ...ITEM, courseId: 3 };
+
+  function renderRow(props, hub) {
+    return render(
+      <ItemWorkspaceContext.Provider value={hub}>
+        <ExecutionRow onAction={vi.fn()} {...props} />
+      </ItemWorkspaceContext.Provider>,
+    );
+  }
+
+  it('studyEntry인 줄에만 버튼이 있고, 누르면 그 항목으로 같이 공부한다', async () => {
+    const study = vi.fn();
+    const hub = { open: vi.fn(), study, studyingId: null, studiedIds: new Set() };
+    renderRow({ item: COURSE_ITEM, studyEntry: true }, hub);
+
+    await userEvent.setup().click(screen.getByRole('button', { name: '같이 공부' }));
+    expect(study).toHaveBeenCalledWith(COURSE_ITEM);
+  });
+
+  it('studyEntry가 아닌 줄, 과목이 없는 항목, 셸 밖에는 버튼이 없다', () => {
+    const hub = { open: vi.fn(), study: vi.fn(), studyingId: null, studiedIds: new Set() };
+    const { unmount } = renderRow({ item: COURSE_ITEM }, hub);
+    expect(screen.queryByRole('button', { name: '같이 공부' })).not.toBeInTheDocument();
+    unmount();
+
+    const second = renderRow({ item: ITEM, studyEntry: true }, hub);
+    expect(screen.queryByRole('button', { name: '같이 공부' })).not.toBeInTheDocument();
+    second.unmount();
+
+    render(<ExecutionRow item={COURSE_ITEM} onAction={vi.fn()} studyEntry />);
+    expect(screen.queryByRole('button', { name: '같이 공부' })).not.toBeInTheDocument();
+  });
+
+  it('한 번 들어갔다 나온 항목은 "이어서 공부", 지금 공부 중인 항목은 누를 수 없다', () => {
+    const hub = { open: vi.fn(), study: vi.fn(), studyingId: null, studiedIds: new Set([11]) };
+    const { unmount } = renderRow({ item: COURSE_ITEM, studyEntry: true }, hub);
+    expect(screen.getByRole('button', { name: '이어서 공부' })).toBeEnabled();
+    unmount();
+
+    renderRow({ item: COURSE_ITEM, studyEntry: true }, { ...hub, studyingId: 11 });
+    expect(screen.getByRole('button', { name: '공부 중' })).toBeDisabled();
   });
 });

@@ -15,7 +15,7 @@
  * ★ 지도 정리는 선택이다. 이 화면이 어떤 상태든 상담·계획으로 가는 길이 보여야 한다.
  */
 
-import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import { useCallback, useContext, useEffect, useMemo, useRef, useState } from 'react';
 import {
   CheckCircle2, ChevronDown, ChevronRight, Circle, CircleDot, FileText, Search, Sparkles, X,
 } from 'lucide-react';
@@ -23,6 +23,7 @@ import { materialAnalysisStatusAPI, structureAPI } from '../../api/api.js';
 import { TOPIC_PROGRESS_STATUS_LABEL, TopicProgressStatus } from '../../types/learning.js';
 import { CHANGE_OP_LABEL, analysisStateLabel, sectionRoleLabel } from '../../lib/analysisLabels.js';
 import TopicDetail from './TopicDetail.jsx';
+import { ItemWorkspaceContext } from '../today/itemWorkspaceContext.js';
 import SelfCheckActivity from './SelfCheckActivity.jsx';
 import StructureEditor from './StructureEditor.jsx';
 import MaterialWeekReview from './MaterialWeekReview.jsx';
@@ -78,6 +79,8 @@ export default function ProjectLearningMap({
   onChanged = null,
   onStructureSent = null,
 }) {
+  /** 같이 공부로 들어가는 길(셸이 준다). 셸 밖(단독 테스트)에서는 없다. */
+  const studyHub = useContext(ItemWorkspaceContext);
   const [model, setModel] = useState(null);
   const [error, setError] = useState(null);
   const [loading, setLoading] = useState(true);
@@ -377,7 +380,17 @@ export default function ProjectLearningMap({
                     .map((id) => ({ topicId: id, title: topicById.get(id)?.title }))}
                   topic={selectedTopic}
                   onProgressChanged={async () => { await load(); await onChanged?.(); }}
-                  onStartTutor={onAsk ? (topic) => onAsk(`${topic.title}에 대해 알려줘.`, { send: true }) : undefined}
+                  onStartTutor={onAsk ? (topic) => {
+                    // 그 주제로 같이 공부를 열고(자료에서 나오는 곳이 옆에 선다), 늘 보내던 첫 말을 그대로 보낸다.
+                    studyHub?.studyTopic?.({
+                      ...topic,
+                      courseId,
+                      courseTitle: courseTitle ?? model.title,
+                      ancestors: (ancestorIdsOf(topics, topic.topicId) ?? [])
+                        .map((id) => ({ topicId: id, title: topicById.get(id)?.title })),
+                    });
+                    onAsk(`${topic.title}에 대해 알려줘.`, { send: true });
+                  } : undefined}
                 />
                 <StructureEditor
                   key={selectedTopic.topicId}

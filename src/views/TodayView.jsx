@@ -492,6 +492,7 @@ function Row({
         busy={busyId === item.executionItemId}
         compact={compact}
         afterLabel={afterLabelOf ? afterLabelOf(item) : null}
+        studyEntry={Boolean(highlight)}
       />
     </div>
   );

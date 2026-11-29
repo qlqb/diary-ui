@@ -47,6 +47,7 @@ const SUGGESTED_PROMPTS = {
   schedule: ['이번 주 계획 짜줘', '이번 주에 빈 시간이 언제야?'],
   project: ['이 주제 어디부터 시작하면 좋을까?', '오늘 30분만 해보고 싶어'],
   consult: ['이번 주 계획을 같이 짜줘', '어디서부터 시작하면 좋을지 모르겠어'],
+  study: ['어디서부터 볼지 같이 정하자', '개념부터 짧게 짚어줘', '풀고 나서 풀이를 봐줘'],
   all: ['요즘 뭐부터 정리하면 좋을까?', '이번 주에 뭘 챙겨야 해?'],
 };
 
@@ -163,6 +164,12 @@ export default function AiPanel({
   onOpenPreviewPane,
   /** "AI가 이해한 내 상황" 화면을 연다. 이 대화가 들고 들어가는 나에 대한 이해를 보고 고치는 곳이다. */
   onOpenMemory,
+  /**
+   * 같이 공부 작업 공간일 때만 값이 있다. { backLabel, onBack, onOpenPane }
+   * 대화 머리에 돌아갈 곳을 두고, 좁은 화면에서는 공부 칸(할 일·자료)을 여는 버튼을 둔다.
+   * 무엇을 같이 하는 중인지는 scope가 싣는다(label · focusExecutionItemId).
+   */
+  study = null,
 }) {
   const [view, setView] = useState('chat'); // 'chat' | 'list'
   const [conversationList, setConversationList] = useState([]);
@@ -523,7 +530,10 @@ export default function AiPanel({
       }
       activeStreamConversationIdRef.current = targetConversationId;
 
-      await conversationAPI.sendMessage(targetConversationId, payload, {
+      // 같이 공부 중이면 지금 하는 실행 항목을 함께 알린다 — 서버가 그 항목의 할 일·자료 위치를 이번 턴에 싣는다.
+      const body = scope.focusExecutionItemId != null
+        ? { ...payload, focusExecutionItemId: scope.focusExecutionItemId } : payload;
+      await conversationAPI.sendMessage(targetConversationId, body, {
         signal: controller.signal,
         onEvent: (eventName, data) => {
           if (activeStreamConversationIdRef.current !== targetConversationId) return;
@@ -1112,14 +1122,30 @@ export default function AiPanel({
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [typeInput, sending]);
 
-  const prompts = SUGGESTED_PROMPTS[scope.kind] ?? SUGGESTED_PROMPTS.all;
+  const prompts = study ? SUGGESTED_PROMPTS.study : (SUGGESTED_PROMPTS[scope.kind] ?? SUGGESTED_PROMPTS.all);
   const visibleMessages = messages.filter((m) => m.role !== 'ASSISTANT' || m.streaming || m.content);
 
   return (
-    <aside className={`ai-panel${workspace ? ' ai-panel-workspace' : ''}`} aria-label={workspace ? '상담 대화' : 'AI'}>
+    <aside className={`ai-panel${workspace ? ' ai-panel-workspace' : ''}`}
+      aria-label={study ? '같이 공부 대화' : (workspace ? '상담 대화' : 'AI')}>
       <header className="ai-panel-head">
-        <span className="ai-panel-title"><Sparkles size={15} /> {workspace ? '상담' : 'AI'}</span>
+        {study ? (
+          <span className="study-head-title">
+            {/* 본문은 숨겨 두었을 뿐이다 — 돌아가면 보던 화면이 그대로 있고, 대화도 이 과목의 대화로 남는다. */}
+            <button type="button" className="study-back" onClick={study.onBack} title="같이 공부를 끝내고 돌아가요. 대화는 남아 있어요">
+              <ArrowLeft size={15} aria-hidden="true" /> {study.backLabel}
+            </button>
+            <span className="ai-panel-title"><Sparkles size={15} /> 같이 공부</span>
+          </span>
+        ) : (
+          <span className="ai-panel-title"><Sparkles size={15} /> {workspace ? '상담' : 'AI'}</span>
+        )}
         <span className="ai-panel-head-actions">
+          {study?.onOpenPane && (
+            <Button variant="default" size="xs" type="button" className="consult-pane-toggle" onClick={study.onOpenPane}>
+              <ListChecks size={14} /> 할 일·자료
+            </Button>
+          )}
           {/*
             좁은 화면에서는 옆 칸이 접혀 있다. 여는 버튼을 대화 머리에 둔다 — 넓은 화면에서는 두 칸이 이미
             보이므로 CSS가 이 버튼들을 숨긴다.

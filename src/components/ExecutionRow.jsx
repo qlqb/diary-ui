@@ -10,7 +10,7 @@
  */
 
 import { useContext, useState } from 'react';
-import { Clock, Sparkles, Check, X, RotateCcw, Trash2 } from 'lucide-react';
+import { Clock, Sparkles, Check, X, RotateCcw, Trash2, MessagesSquare } from 'lucide-react';
 import {
   ceilToStep, clampToDay, formatDateShort, formatMinutes, hhmmOf, minutesOf, nowMinutes, shiftDate, todayString,
 } from '../lib/datetime.js';
@@ -194,6 +194,7 @@ export default function ExecutionRow({
   hideEvidence = false,
   /** 앞 일정 기준 표현("자료구조 끝나고 30분 뒤"). 보여줄 때 계산한 값이다(lib/precededBy.js). */
   afterLabel = null,
+  studyEntry = false,
 }) {
   const [tray, setTray] = useState(null); // null | 'complete' | 'partial' | 'reduce' | 'move'
   const [reduceMinutes, setReduceMinutes] = useState(item.estimatedMinutes ?? 30);
@@ -388,6 +389,20 @@ export default function ExecutionRow({
         <div className="exec-row-actions">
           {tray === null && (
             <>
+              {/*
+                같이 공부로 들어가는 버튼은 studyEntry인 줄에만 둔다(오늘의 "지금" 줄). 다른 줄은 제목 → 항목 작업
+                공간의 [같이 공부]로 간다 — 줄마다 버튼이 이미 여섯 개라 모든 줄에 하나씩 더 얹지 않는다.
+                과목이 없는 항목은 같이 볼 과목 대화가 없어서 버튼이 없다.
+              */}
+              {studyEntry && workspace?.study && item.courseId != null && item.executionItemId != null && (
+                <Button variant="light" size="xs" type="button"
+                  disabled={busy || workspace.studyingId === item.executionItemId}
+                  onClick={() => workspace.study(item)}>
+                  <MessagesSquare size={13} />{' '}
+                  {workspace.studyingId === item.executionItemId ? '공부 중'
+                    : workspace.studiedIds?.has(item.executionItemId) ? '이어서 공부' : '같이 공부'}
+                </Button>
+              )}
               {/* (2026-11-28) 예전에는 [완료]가 "실제로 얼마나 걸렸어요?" 트레이를 먼저 열었다.
                   가장 자주 누르는 버튼이라, 이제 한 번에 완료하고(시간 미기록) 시간을 적고 싶은
                   사람만 옆의 [시간 적고 완료]로 같은 트레이를 연다. */}

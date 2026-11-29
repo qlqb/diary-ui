@@ -142,3 +142,29 @@ describe('학습 실행 작업 공간', () => {
     expect(planAPI.itemDetail).not.toHaveBeenCalled();
   });
 });
+
+describe('학습 실행 작업 공간 - 같이 공부로 들어가기', () => {
+  it('과목이 있는 항목이면 머리에 [같이 공부]가 있고, 누르면 그 항목을 넘긴다', async () => {
+    const user = userEvent.setup();
+    const onStudy = vi.fn();
+    const courseItem = { ...ITEM, courseId: 3 };
+    executionItemAPI.workspace.mockResolvedValue(workspace({ item: courseItem }));
+    render(<ItemWorkspace executionItemId={501} onClose={() => {}} onStudy={onStudy} />);
+
+    await user.click(await screen.findByRole('button', { name: '같이 공부' }));
+    expect(onStudy).toHaveBeenCalledWith(courseItem);
+  });
+
+  it('과목이 없는 항목이나 onStudy가 없는 곳에는 버튼이 없다', async () => {
+    executionItemAPI.workspace.mockResolvedValue(workspace());
+    const { unmount } = render(<ItemWorkspace executionItemId={501} onClose={() => {}} onStudy={vi.fn()} />);
+    await screen.findByRole('heading', { name: '연결 리스트 · 삽입 함수 작성' });
+    expect(screen.queryByRole('button', { name: '같이 공부' })).not.toBeInTheDocument();
+    unmount();
+
+    executionItemAPI.workspace.mockResolvedValue(workspace({ item: { ...ITEM, courseId: 3 } }));
+    render(<ItemWorkspace executionItemId={501} onClose={() => {}} />);
+    await screen.findByRole('heading', { name: '연결 리스트 · 삽입 함수 작성' });
+    expect(screen.queryByRole('button', { name: '같이 공부' })).not.toBeInTheDocument();
+  });
+});

@@ -81,12 +81,12 @@ describe('TopicDetail', () => {
     expect(onProgressChanged).toHaveBeenCalled();
   });
 
-  it('AI 과외 시작은 진행 상태를 바꾸지 않고 onStartTutor에 topic을 전달한다', async () => {
+  it('같이 공부는 진행 상태를 바꾸지 않고 onStartTutor에 topic을 전달한다', async () => {
     const user = userEvent.setup();
     const onStartTutor = vi.fn();
     render(<TopicDetail courseTitle="자료구조" topic={topic} onProgressChanged={vi.fn()} onStartTutor={onStartTutor} />);
 
-    await user.click(screen.getByRole('button', { name: /AI 과외 시작/ }));
+    await user.click(screen.getByRole('button', { name: /같이 공부/ }));
 
     expect(onStartTutor).toHaveBeenCalledWith(topic);
     expect(topicAPI.updateProgress).not.toHaveBeenCalled();

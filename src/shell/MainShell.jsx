@@ -63,6 +63,9 @@ import { usePeriodPlanOnSchedule } from '../ai/usePeriodPlanOnSchedule.js';
 import PeriodPlanBar from '../components/PeriodPlanBar.jsx';
 import BottomSheet from '../ai/BottomSheet.jsx';
 import PlanDraftReview from '../views/plan/PlanDraftReview.jsx';
+import StudyPane from '../views/study/StudyPane.jsx';
+import { Button } from '@mantine/core';
+import '../styles/study.css';
 
 const TABS = [
   { key: 'today', label: '오늘', icon: CalendarCheck2 },
@@ -85,6 +88,21 @@ function projectScope(project) {
     label: project.title,
     placeholder: `${project.title}에 대해 물어보거나, 계획을 부탁해보세요`,
     emptyHint: `${project.title}에 대해 편하게 이야기해보세요. 자료가 없어도 괜찮아요.`,
+  };
+}
+
+/**
+ * 같이 공부의 대화 범위. 그 과목의 대화를 그대로 쓴다(kind·courseId가 프로젝트 화면과 같아 같은 대화가 이어진다) —
+ * 오늘 탭에서 들어와도 과목 대화라서 과목 자료·학습 기억·교재 사진을 쓴다. 실행 항목이면 그 id를 함께 실어
+ * 서버가 "지금 하는 항목"을 알게 한다.
+ */
+function studyScope(course, study) {
+  return {
+    ...projectScope(course),
+    label: `${course.title} · ${study.title}`,
+    focusExecutionItemId: study.kind === 'item' ? study.id : null,
+    placeholder: '막힌 곳을 말하거나 교재 사진을 올려 보세요',
+    emptyHint: '이 항목을 하는 동안 옆에서 같이 봐요. 막힌 문제를 말하거나 교재 사진을 올리면 그 자리부터 이어 가요.',
   };
 }
 
@@ -207,7 +225,42 @@ export default function MainShell({ user, onLogout }) {
   const [refreshToken, setRefreshToken] = useState(0);
   /** 열어 둔 실행 항목의 작업 공간. 어느 화면에서 열든 같은 항목을 같은 창으로 본다. */
   const [workspaceItemId, setWorkspaceItemId] = useState(null);
-  const workspaceValue = useMemo(() => ({ open: (id) => setWorkspaceItemId(id) }), []);
+  /**
+   * 같이 공부의 대상. null | { kind: 'item', id, title, courseId } | { kind: 'topic', topicId, title, courseId, ... }
+   *
+   * 탭과 따로 있는 상태다 — 어느 화면에서 들어왔든 같은 대상을 같은 방식으로 보고, 끝내면 보던 화면이 그대로 있다.
+   * 값이 있는 동안 AI 패널이 가운데로 오고(상담 작업 공간과 같은 틀) 오른쪽에 공부 칸이 선다.
+   */
+  const [study, setStudy] = useState(null);
+  const [studiedIds, setStudiedIds] = useState(() => new Set());
+  /** 같이 공부에서 기록을 남기고 돌아온 직후의 안내 한 줄. { id, title, outcome } */
+  const [studyDone, setStudyDone] = useState(null);
+  const startStudy = useCallback((target) => {
+    setWorkspaceItemId(null);
+    setOpenPane(null);
+    setMemoryOpen(false);
+    setStudyDone(null);
+    setStudy(target);
+  }, []);
+  const studyItem = useCallback((item) => {
+    if (item?.executionItemId == null || item.courseId == null) return false;
+    startStudy({ kind: 'item', id: item.executionItemId, title: item.title, courseId: item.courseId });
+    setStudiedIds((prev) => (prev.has(item.executionItemId) ? prev : new Set(prev).add(item.executionItemId)));
+    return true;
+  }, [startStudy]);
+  const studyTopic = useCallback((topic) => {
+    if (topic?.topicId == null || topic.courseId == null) return false;
+    startStudy({ ...topic, kind: 'topic' });
+    return true;
+  }, [startStudy]);
+  const endStudy = useCallback(() => { setStudy(null); setOpenPane(null); }, []);
+  const workspaceValue = useMemo(() => ({
+    open: (id) => setWorkspaceItemId(id),
+    study: studyItem,
+    studyTopic,
+    studyingId: study?.kind === 'item' ? study.id : null,
+    studiedIds,
+  }), [studyItem, studyTopic, study, studiedIds]);
 
   const loadProjects = useCallback(async () => {
     setProjectsLoading(true);
@@ -299,9 +352,17 @@ export default function MainShell({ user, onLogout }) {
     () => (consultCourseId != null ? projects.find((p) => p.courseId === consultCourseId) ?? null : null),
     [projects, consultCourseId],
   );
-  const scope = resolveScope(tab, openProject, consultProject);
+  const studyCourse = useMemo(
+    () => (study ? projects.find((p) => p.courseId === study.courseId) ?? null : null),
+    [projects, study],
+  );
+  /** 같이 공부 작업 공간이 화면에 떠 있는가. 과목을 찾지 못하면(보관·삭제) 뜨지 않는다. */
+  const studyActive = study != null && studyCourse != null;
+  const scope = studyActive ? studyScope(studyCourse, study) : resolveScope(tab, openProject, consultProject);
   /** 상담 작업 공간이 화면에 떠 있는가. 이때 AI 패널은 오른쪽 칸이 아니라 가운데 칸이다. */
-  const consultActive = !memoryOpen && tab === 'plan' && !openPlanId && planMode === 'consult';
+  const consultActive = !studyActive && !memoryOpen && tab === 'plan' && !openPlanId && planMode === 'consult';
+  /** 같이 공부를 끝냈을 때 돌아갈 곳의 이름. 본문은 숨겨 두었을 뿐이라 보던 화면이 그대로 나온다. */
+  const studyBackLabel = tab === 'projects' && openProject ? openProject.title : (TABS.find((t) => t.key === tab)?.label ?? '돌아가기');
 
   /**
    * 근거 화면에서 "지금 원본 보기"를 눌렀을 때 어디로 갈 것인가.
@@ -374,6 +435,9 @@ export default function MainShell({ user, onLogout }) {
    * 화면에 이미 보이므로 그대로 둔다.
    */
   const handleProposal = useCallback(async (proposal, { restored = false } = {}) => {
+    // 같이 공부 중에 새 제안이 만들어지면 본문으로 돌아간다 — 초안과 적용 바는 본문에 있고, 공부하는 동안 본문은 숨어 있다.
+    // 대화를 다시 열며 되살린 제안은 공부를 끊지 않는다(돌아갔을 때 보인다).
+    if (!restored) setStudy(null);
     await openDraft(proposal, { courseId: scope.courseId ?? null });
     if (tab === 'projects') return;
     // 되살린 제안은 화면을 옮기지 않는다(null) — 그 규칙은 tabForProposal에 적어 두었다.
@@ -415,6 +479,7 @@ export default function MainShell({ user, onLogout }) {
      * 초안을 보러 계획 탭에 왔는데, 계획 탭의 옛 대화가 자기 옛 초안을 되살려 그것을 덮으면 안 된다.
      */
     if (restored && at.openDraftId != null && at.openDraftId !== periodDraft.proposalId) return;
+    if (!restored) setStudy(null);
     /*
      * 일정 탭이면 격자 위에 올린다. 대화를 다시 열며 되살린 초안도 — 새로고침하면 격자 위 초안이 사라지고 계획 탭에만 남으면
      * 사용자는 방금 보던 초안을 잃는다. 다만 이미 다른 초안이 격자 위에 있으면 밀어내지 않는다.
@@ -472,7 +537,7 @@ export default function MainShell({ user, onLogout }) {
 
   const nickname = user?.nickname || user?.email?.split('@')[0] || '사용자';
 
-  const aiVisible = aiOpen || consultActive;
+  const aiVisible = aiOpen || consultActive || studyActive;
   /*
    * 좁은 화면에서 입력창 위에 늘 보이는 한 줄. 빠진 프로젝트·가정한 시간·낡은 초안은 시트를 열지 않아도 보인다.
    */
@@ -489,7 +554,7 @@ export default function MainShell({ user, onLogout }) {
 
   return (
     <ItemWorkspaceContext.Provider value={workspaceValue}>
-    <div className={`shell${aiVisible ? '' : ' ai-collapsed'}${consultActive ? ' is-consult' : ''}${aiVisible && !consultActive ? ' ai-open' : ''}`}>
+    <div className={`shell${aiVisible ? '' : ' ai-collapsed'}${consultActive ? ' is-consult' : ''}${studyActive ? ' is-study' : ''}${aiVisible && !consultActive && !studyActive ? ' ai-open' : ''}`}>
       <aside className="nav">
         <div className="nav-logo">
           <Logo size={30} />
@@ -508,6 +573,8 @@ export default function MainShell({ user, onLogout }) {
                   setTab(t.key);
                   setMemoryOpen(false);
                   setOpenPane(null);
+                  setStudy(null);
+                  setStudyDone(null);
                   if (t.key === 'projects') { setOpenProjectId(null); setProjectInitialSection(null); }
                   // 계획 탭의 기본 화면은 상담이다. 직접 만들기는 그 안에서 고른다.
                   if (t.key === 'plan') {
@@ -533,6 +600,7 @@ export default function MainShell({ user, onLogout }) {
                 className={`nav-project${openProjectId === project.courseId && tab === 'projects' ? ' is-active' : ''}`}
                 onClick={() => {
                   setMemoryOpen(false); setTab('projects'); setProjectInitialSection(null); setOpenProjectId(project.courseId);
+                  setStudy(null); setStudyDone(null);
                 }}
                 title={project.title}
               >
@@ -545,7 +613,7 @@ export default function MainShell({ user, onLogout }) {
         <div className="nav-foot">
           <button type="button" className={`nav-item nav-memory${memoryOpen ? ' is-active' : ''}`}
             aria-current={memoryOpen ? 'page' : undefined}
-            onClick={() => { setMemoryOpen(true); setOpenPane(null); }}>
+            onClick={() => { setMemoryOpen(true); setOpenPane(null); setStudy(null); }}>
             <BrainCircuit size={16} /><span>AI가 이해한 내 상황</span>
           </button>
           <span className="nav-user">{nickname}님</span>
@@ -556,6 +624,16 @@ export default function MainShell({ user, onLogout }) {
       </aside>
 
       <main className="workspace">
+        {/* 같이 공부에서 기록을 남기고 돌아온 직후. 무엇이 기록됐는지 한 줄로 알리고, 기록은 항목 작업 공간에서 본다. */}
+        {studyDone && !consultActive && !memoryOpen && (
+          <p className="study-done-band" role="status">
+            <span>
+              「{studyDone.title}」 {studyDone.outcome === 'PARTIAL' ? '일부 한 것으로 기록했어요' : '완료로 기록했어요'}
+            </span>
+            <Button variant="default" size="compact-xs" type="button" onClick={() => setWorkspaceItemId(studyDone.id)}>기록 보기</Button>
+            <Button variant="subtle" size="compact-xs" type="button" aria-label="안내 닫기" onClick={() => setStudyDone(null)}>×</Button>
+          </p>
+        )}
         {/* 상담 작업 공간에서는 본문 자리를 세 칸(범위·대화·초안)이 쓴다. 이 main에는 되돌리기·적용 바만 남는다. */}
         {!consultActive && memoryOpen && (
           <div className="workspace-scroll">
@@ -783,7 +861,13 @@ export default function MainShell({ user, onLogout }) {
       */}
       {aiVisible ? (
         <AiPanel
-          variant={consultActive ? 'workspace' : 'side'}
+          variant={consultActive || studyActive ? 'workspace' : 'side'}
+          /* 같이 공부 중이면 대화 머리에 돌아갈 곳과, 좁은 화면에서 공부 칸을 여는 버튼이 선다. */
+          study={studyActive ? {
+            backLabel: studyBackLabel,
+            onBack: endStudy,
+            onOpenPane: layout !== 'inline' ? () => setOpenPane('study') : null,
+          } : null}
           onConsultState={setConsultState}
           onDraftStale={consultDraft.markStale}
           /* 상담이 기억을 남기면 프로젝트 화면의 사실 카드가 다시 읽는다(전체 새로고침은 하지 않는다). */
@@ -793,7 +877,7 @@ export default function MainShell({ user, onLogout }) {
           scopeSectionCount={consultActive ? scopeSectionCount : 0}
           onOpenPreviewPane={consultActive && layout !== 'inline' ? () => setOpenPane('preview') : undefined}
           /* 좁은 화면에서는 AI가 본문을 덮고 있다 — 닫아야 방금 연 화면이 보인다. */
-          onOpenMemory={() => { setMemoryOpen(true); setOpenPane(null); if (layout !== 'inline') setAiOpen(false); }}
+          onOpenMemory={() => { setMemoryOpen(true); setOpenPane(null); setStudy(null); if (layout !== 'inline') setAiOpen(false); }}
           scope={scope}
           draft={draft}
           prefill={prefill}
@@ -809,6 +893,22 @@ export default function MainShell({ user, onLogout }) {
         <button type="button" className="ai-reopen" onClick={() => setAiOpen(true)} title="AI 열기">
           <PanelRightOpen size={16} /> AI
         </button>
+      )}
+
+      {/* 공부 칸. 계획 미리보기와 같은 틀이라 넓으면 나란히, 좁으면 서랍, 더 좁으면 아래 시트다. */}
+      {studyActive && (
+        <ConsultPaneFrame side="right" title="할 일·자료" layout={layout}
+          open={openPane === 'study' && layout !== 'inline'} onClose={() => setOpenPane(null)}>
+          <StudyPane
+            study={study}
+            framed={layout !== 'inline'}
+            refreshToken={refreshToken}
+            onClose={layout === 'inline' ? endStudy : () => setOpenPane(null)}
+            onChanged={refreshAll}
+            onRecorded={(info) => { endStudy(); setStudyDone(info); }}
+            onOpenItem={(id) => { setOpenPane(null); setWorkspaceItemId(id); }}
+          />
+        </ConsultPaneFrame>
       )}
 
       {consultActive && (
@@ -834,6 +934,8 @@ export default function MainShell({ user, onLogout }) {
           executionItemId={workspaceItemId}
           onClose={() => setWorkspaceItemId(null)}
           onChanged={refreshAll}
+          /* 이미 이 항목으로 같이 공부 중이면(공부 칸의 [자세히]로 열었다) 들어가는 버튼을 보이지 않는다. */
+          onStudy={study?.kind === 'item' && study.id === workspaceItemId ? null : studyItem}
           onAskAi={(text, opts) => { setWorkspaceItemId(null); ask(text, opts); }}
         />
       )}

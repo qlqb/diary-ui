@@ -12,7 +12,7 @@
  */
 
 import { useCallback, useEffect, useRef, useState } from 'react';
-import { ChevronDown, ChevronRight, LifeBuoy, X } from 'lucide-react';
+import { ChevronDown, ChevronRight, LifeBuoy, MessagesSquare, X } from 'lucide-react';
 import { executionItemAPI } from '../../api/api.js';
 import ExecutionRow from '../../components/ExecutionRow.jsx';
 import MaterialFileLink from '../../components/MaterialFileLink.jsx';
@@ -38,7 +38,10 @@ function Section({ title, open, onToggle, children, id }) {
   );
 }
 
-export default function ItemWorkspace({ executionItemId, onClose, onChanged, onAskAi }) {
+/**
+ * @param onStudy 이 항목으로 같이 공부한다(item). 계획·일정·프로젝트의 항목도 이 길로 들어간다. 없으면 버튼이 없다
+ */
+export default function ItemWorkspace({ executionItemId, onClose, onChanged, onAskAi, onStudy = null }) {
   const [ws, setWs] = useState(null);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState(null);
@@ -138,6 +141,12 @@ export default function ItemWorkspace({ executionItemId, onClose, onChanged, onA
               {item?.title ?? (loading ? '불러오는 중…' : '항목')}
             </h2>
           </div>
+          {/* 과목이 있는, 아직 안 끝난 항목만. 과목이 없으면 같이 볼 과목 대화가 없다. */}
+          {onStudy && item?.status === 'PLANNED' && item.courseId != null && (
+            <Button variant="light" size="xs" type="button" className="iw-study-btn" onClick={() => onStudy(item)}>
+              <MessagesSquare size={13} /> 같이 공부
+            </Button>
+          )}
           <ActionIcon variant="subtle" color="gray" type="button" aria-label="닫기" onClick={onClose}><X size={16} /></ActionIcon>
         </header>
 

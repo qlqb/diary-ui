@@ -16,6 +16,8 @@
 }
 .iw-head { display: flex; align-items: flex-start; gap: 10px; padding: 16px 18px 10px; border-bottom: 1px solid var(--ws-border); }
 .iw-head-text { flex: 1 1 auto; min-width: 0; }
+/* 같이 공부로 들어가는 버튼. 제목이 길어도 줄어들지 않는다. */
+.iw-study-btn { flex: none; margin-top: 2px; }
 .iw-kicker { margin: 0 0 2px; font-size: 13px; color: var(--ws-text-dim); }
 .iw-title { margin: 0; font-size: 17px; font-weight: 700; line-height: 1.35; }
 .iw-title:focus { outline: none; }
