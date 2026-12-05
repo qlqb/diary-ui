@@ -37,7 +37,7 @@
   color: var(--ws-text-dim);
   cursor: pointer;
 }
-.batch-close:hover { background: #f0f2f5; color: var(--ws-text); }
+.batch-close:hover { background: var(--n-100); color: var(--ws-text); }
 
 .analysis-batch-bar {
   margin: 8px 0 6px;

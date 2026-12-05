@@ -31,7 +31,7 @@
 .textbook-panel .chip-status { font-size: 14px; }
 .textbook-current { margin: 0 0 4px; font-size: 14px; display: flex; flex-wrap: wrap; align-items: baseline; gap: 6px; }
 .textbook-next { margin: 4px 0; font-size: 14px; color: var(--ws-text); padding: 8px 10px; border-radius: 8px;
-  background: var(--ws-bg); border: 1px solid var(--ws-border); }
+  background: var(--n-50); border: 1px solid var(--ws-border); }
 .textbook-toc { margin: 4px 0 8px; padding-left: 4px; max-height: 320px; overflow-y: auto; font-size: 14px; list-style: none; }
 .textbook-toc-children { margin: 2px 0 4px; padding-left: 18px; list-style: none; }
 .textbook-toc-item { line-height: 1.5; }
@@ -63,7 +63,7 @@
 .textbook-alternatives { margin: 4px 0; }
 
 /* 학습 구조 조정 요청 */
-.project-adjust { margin: 8px 0 10px; padding: 10px 12px; border: 1px solid var(--ws-border); border-radius: 8px; background: var(--ws-bg); }
+.project-adjust { margin: 8px 0 10px; padding: 10px 12px; border: 1px solid var(--ws-border); border-radius: 8px; background: var(--n-50); }
 .project-adjust-label { display: block; font-size: 14px; font-weight: 600; margin-bottom: 4px; }
 .project-adjust-input { width: 100%; box-sizing: border-box; font-size: 14px; }
 .project-adjust-actions { display: flex; flex-wrap: wrap; gap: 6px; margin-top: 6px; }

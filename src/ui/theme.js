@@ -13,8 +13,16 @@ import { Badge, createTheme } from '@mantine/core';
  */
 const brand = ['#eef0fe', '#e0e7ff', '#c7d2fe', '#a5b4fc', '#818cf8', '#6366f1', '#4f46e5', '#4338ca', '#3730a3', '#312e81'];
 
+/*
+ * 무채색. Mantine 기본 회색 대신 옅은 남보라가 도는 10단계다(색감 시안 "U 흰 종이"). 단계마다 밝기는 기본 회색과 같다.
+ * 버튼·배지·입력칸의 회색(color="gray", 테두리, 흐린 글자)이 이 표를 쓴다. 기존 CSS 쪽의 같은 결은 styles/color-tokens.css(--n-*)에 있다.
+ */
+const gray = ['#f8f8fd', '#f1f1fe', '#e8e8fe', '#dbdcf8', '#cdcee7', '#acafce', '#8186a9', '#484e6d', '#333852', '#1f2335'];
+
 export const theme = createTheme({
-  colors: { brand },
+  colors: { brand, gray },
+  // 본문 글자색. 순검정 대신 무채색 단계의 가장 짙은 값(--n-900)과 같은 남빛 검정.
+  black: '#171b29',
   primaryColor: 'brand',
   fontFamily: "-apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, 'Helvetica Neue', Arial, sans-serif",
   components: {

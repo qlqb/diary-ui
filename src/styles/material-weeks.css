@@ -54,7 +54,7 @@
 /* 확인 전 추천: 점선 + 글자 라벨. 색만으로 구분하지 않는다. */
 .mw-card.is-suggested { border-style: dashed; border-color: var(--ws-draft); background: var(--ws-draft-soft); }
 .mw-card.is-needs_review { border-color: var(--ws-warn); }
-.mw-card.is-dismissed { background: var(--ws-bg); color: var(--ws-text-dim); }
+.mw-card.is-dismissed { background: var(--n-50); color: var(--ws-text-dim); }
 
 .mw-card-main { display: flex; align-items: center; gap: 6px; min-width: 0; }
 .mw-card-icon { flex: none; color: var(--ws-text-faint); }
@@ -68,7 +68,7 @@
 .mw-status-confirmed { background: var(--ws-ok-soft); color: var(--ws-ok); }
 .mw-status-user { background: var(--ws-accent-soft); color: var(--ws-accent-text); }
 .mw-status-needs_review { background: var(--ws-warn-soft); color: var(--ws-warn); }
-.mw-status-dismissed { background: #e7eaee; color: var(--ws-text-faint); }
+.mw-status-dismissed { background: var(--n-200); color: var(--ws-text-faint); }
 
 .mw-card-actions { display: flex; flex-wrap: wrap; align-items: center; gap: 4px; margin-top: 5px; }
 .mw-select {
@@ -78,7 +78,7 @@
 .mw-select:focus-visible { outline: 2px solid var(--ws-accent); outline-offset: 1px; }
 .mw-why-toggle { display: inline-flex; align-items: center; gap: 2px; }
 .mw-diff { margin: 5px 0 0; font-size: 12px; color: var(--ws-warn); }
-.mw-evidence { margin: 6px 0 0; padding: 6px 8px 6px 22px; border-radius: 6px; background: var(--ws-bg); font-size: 12.5px; color: var(--ws-text-dim); }
+.mw-evidence { margin: 6px 0 0; padding: 6px 8px 6px 22px; border-radius: 6px; background: var(--n-50); font-size: 12.5px; color: var(--ws-text-dim); }
 .mw-evidence li { margin: 2px 0; overflow-wrap: anywhere; }
 .mw-evidence-kind { font-weight: 600; color: var(--ws-text); }
 

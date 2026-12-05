@@ -52,7 +52,7 @@
   color: var(--ws-text); font-size: 13.5px; font-weight: 600; cursor: pointer;
   max-width: 180px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap;
 }
-.study-back:hover { background: var(--ws-bg); }
+.study-back:hover { background: var(--n-50); }
 .study-back:focus-visible { outline: 2px solid var(--ws-accent); outline-offset: 2px; }
 
 /* ===================== 공부 칸 ===================== */
@@ -74,7 +74,7 @@
 /* 자료 한 덩이: 위치가 주인공, 파일 이름은 작게, 열기는 아래 */
 .study-source {
   display: grid; grid-template-columns: auto minmax(0, 1fr); gap: 4px 9px; align-items: start;
-  padding: 10px 12px; border: 1px solid var(--ws-border); border-radius: 10px; background: var(--ws-bg);
+  padding: 10px 12px; border: 1px solid var(--ws-border); border-radius: 10px; background: var(--n-50);
 }
 .study-source-icon { margin-top: 2px; color: var(--ws-text-dim); }
 .study-source-text { display: flex; flex-direction: column; min-width: 0; line-height: 1.4; }
@@ -101,7 +101,7 @@
 .study-file + .study-file { margin-top: 8px; }
 .study-file-name {
   display: flex; align-items: center; flex-wrap: wrap; gap: 6px; padding: 8px 12px;
-  background: var(--ws-bg); font-size: 13px; font-weight: 600;
+  background: var(--n-50); font-size: 13px; font-weight: 600;
 }
 .study-file-name > span { flex: 1 1 auto; min-width: 0; overflow-wrap: anywhere; }
 .study-spans { margin: 0; padding: 0; list-style: none; border-top: 1px solid var(--ws-border); }

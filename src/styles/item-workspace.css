@@ -23,7 +23,7 @@
 .iw-title:focus { outline: none; }
 .iw-body { flex: 1 1 auto; min-height: 0; overflow-y: auto; overscroll-behavior: contain; padding: 14px 18px 24px; display: flex; flex-direction: column; gap: 12px; }
 
-.iw-core { margin: 0; display: flex; flex-direction: column; gap: 10px; padding: 12px 14px; border: 1px solid var(--ws-border); border-radius: 10px; background: var(--ws-bg); }
+.iw-core { margin: 0; display: flex; flex-direction: column; gap: 10px; padding: 12px 14px; border: 1px solid var(--ws-border); border-radius: 10px; background: var(--n-50); }
 .iw-core > div { display: grid; grid-template-columns: 76px minmax(0, 1fr); gap: 8px; align-items: baseline; }
 .iw-core dt { font-size: 13px; font-weight: 700; color: var(--ws-text-dim); }
 .iw-core dd { margin: 0; line-height: 1.5; display: flex; flex-wrap: wrap; align-items: baseline; gap: 6px; }

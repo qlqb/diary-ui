@@ -1,5 +1,6 @@
 import { useEffect, useState } from 'react';
 
+import './styles/color-tokens.css';
 import './App.css';
 import './styles/workspace.css';
 import './styles/mantine-tokens.css';
