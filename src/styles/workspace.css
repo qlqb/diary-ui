@@ -1,0 +1,2925 @@
+/*
+ * 프로젝트 중심 작업 화면의 스타일.
+ *
+ * 설계 기준:
+ * - 1536x760에서 핵심 기능이 스크롤 없이 보인다. 세로 여백을 아끼고 가로를 넓게 쓴다.
+ * - 본문 기본 글자는 14px 이상. 보조 정보도 13px 아래로 내리지 않는다.
+ * - 카드를 남발하지 않는다. 목록의 각 줄은 테두리 없는 행이고, 상태가 다를 때만 배경이 바뀐다.
+ * - 적용 전(AI 초안)과 확정된 것은 색이 아니라 형태(점선 + 배지)로 구분한다 — 색맹 사용자에게도
+ *   같은 정보가 전달되어야 하고, 색만으로 "아직 반영 안 됨"을 표현하면 오해가 생긴다.
+ * - hover/focus/disabled/selected가 모두 눈에 띄게 다르다.
+ */
+
+:root {
+  --ws-bg: var(--n-50);
+  --ws-surface: #ffffff;
+  --ws-border: var(--n-200);
+  --ws-border-strong: var(--n-300);
+  --ws-text: var(--n-900);
+  --ws-text-dim: var(--n-500);
+  --ws-text-faint: var(--n-500);
+  --ws-accent: #4f46e5;
+  --ws-accent-soft: #eef0fe;
+  --ws-accent-text: #3730a3;
+  --ws-draft: #7c3aed;
+  --ws-draft-soft: #f5f1ff;
+  --ws-danger: #b42318;
+  --ws-ok: #067647;
+  --ws-ok-soft: #e8f6ef;
+  --ws-warn: #9a6700;
+  --ws-warn-soft: #fdf6e3;
+  --nav-w: 208px;
+  --ai-w: 348px;
+}
+
+/* ===================== 셸 ===================== */
+
+.shell {
+  display: grid;
+  grid-template-columns: var(--nav-w) minmax(0, 1fr) var(--ai-w);
+  height: 100vh;
+  background: var(--ws-bg);
+  color: var(--ws-text);
+  font-size: 14px;
+}
+
+.shell.ai-collapsed {
+  grid-template-columns: var(--nav-w) minmax(0, 1fr);
+}
+
+/* ===================== 왼쪽 탐색 ===================== */
+
+.nav {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  padding: 14px 10px;
+  background: var(--ws-surface);
+  border-right: 1px solid var(--ws-border);
+  overflow-y: auto;
+}
+
+.nav-logo {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  padding: 4px 8px 14px;
+  font-weight: 700;
+  font-size: 15px;
+}
+
+
+.nav-menu {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+}
+
+.nav-item {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  width: 100%;
+  padding: 9px 10px;
+  border: none;
+  border-radius: 8px;
+  background: none;
+  color: var(--ws-text-dim);
+  font-size: 14px;
+  font-weight: 500;
+  text-align: left;
+  cursor: pointer;
+}
+
+.nav-item:hover { background: var(--n-100); color: var(--ws-text); }
+.nav-item:focus-visible { outline: 2px solid var(--ws-accent); outline-offset: -2px; }
+
+.nav-item.is-active {
+  background: var(--ws-accent-soft);
+  color: var(--ws-accent-text);
+  font-weight: 650;
+}
+
+.nav-projects {
+  margin-top: 14px;
+  padding-top: 12px;
+  border-top: 1px solid var(--ws-border);
+  display: flex;
+  flex-direction: column;
+  gap: 1px;
+}
+
+.nav-projects-label {
+  padding: 0 10px 6px;
+  font-size: 13px;
+  font-weight: 600;
+  color: var(--ws-text-faint);
+  letter-spacing: 0.02em;
+}
+
+.nav-project {
+  padding: 7px 10px;
+  border: none;
+  border-radius: 7px;
+  background: none;
+  color: var(--ws-text-dim);
+  font-size: 13.5px;
+  text-align: left;
+  cursor: pointer;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.nav-project:hover { background: var(--n-100); color: var(--ws-text); }
+.nav-project.is-active { background: var(--ws-accent-soft); color: var(--ws-accent-text); font-weight: 600; }
+
+.nav-foot {
+  margin-top: auto;
+  padding-top: 12px;
+  border-top: 1px solid var(--ws-border);
+}
+
+.nav-user {
+  display: block;
+  padding: 4px 10px 8px;
+  font-size: 13px;
+  color: var(--ws-text-faint);
+}
+
+/* ===================== 가운데 작업 화면 ===================== */
+
+.workspace {
+  display: flex;
+  flex-direction: column;
+  min-width: 0;
+  height: 100vh;
+}
+
+.workspace-scroll {
+  flex: 1;
+  min-height: 0;
+  overflow-y: auto;
+  padding: 22px 28px 28px;
+}
+
+.view { max-width: 900px; }
+.view-wide { max-width: none; }
+
+.view-head {
+  display: flex;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: 16px;
+  margin-bottom: 18px;
+}
+/* 머리줄 버튼은 줄지 않는다 — 옆 글(목표 문장 등)이 길면 버튼이 같이 눌려 글자가 잘렸다(휴대폰 폭 계획 화면의 [뒤로]). */
+.view-head > button { flex-shrink: 0; }
+
+.view-title {
+  margin: 0 0 3px;
+  font-size: 22px;
+  font-weight: 700;
+  letter-spacing: -0.01em;
+}
+
+.view-sub {
+  margin: 0;
+  font-size: 14px;
+  color: var(--ws-text-dim);
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  flex-wrap: wrap;
+}
+
+.view-sub-dim { color: var(--ws-text-faint); }
+.view-dim { font-size: 14px; color: var(--ws-text-faint); margin: 4px 0; }
+
+.view-error {
+  margin: 8px 0;
+  padding: 9px 12px;
+  border-radius: 8px;
+  background: #fdeeec;
+  color: var(--ws-danger);
+  font-size: 13.5px;
+}
+
+/* 일부만 읽은 상태. 실패(붉은색)와 구분한다 — 화면은 쓸 수 있고 사실만 덜 찼다. */
+.view-notice {
+  margin: 8px 0;
+  padding: 9px 12px;
+  border-radius: 8px;
+  background: var(--ws-warn-soft);
+  color: var(--ws-warn);
+  font-size: 13.5px;
+}
+
+.view-section { margin-bottom: 22px; }
+
+.section-title {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  margin: 0 0 8px;
+  font-size: 15px;
+  font-weight: 650;
+  color: var(--ws-text);
+}
+
+.section-desc {
+  margin: -4px 0 10px;
+  font-size: 13.5px;
+  color: var(--ws-text-dim);
+  line-height: 1.5;
+}
+
+.row-list { display: flex; flex-direction: column; gap: 6px; }
+
+/* 공통 버튼은 Mantine Button/ActionIcon이 그린다(2026-11-20). */
+
+.spin { animation: ws-spin 0.9s linear infinite; }
+@keyframes ws-spin { to { transform: rotate(360deg); } }
+
+/* ===================== 칩 ===================== */
+
+/* 칩은 Mantine Badge(표시)와 둥근 Button(선택)이 그린다. chip-* 클래스는 표시용 이름으로만 남는다. */
+
+/* ===================== 실행 조각 한 줄 ===================== */
+
+/*
+ * (2026-12-06) 줄이 좁으면 버튼 묶음이 제목 아래로 내려간다(flex-wrap + 본문 최소 폭 260px). 예전에는 버튼이
+ * 줄어들지 않고(flex-shrink: 0) 본문만 줄어서, [일부 했어요]처럼 넓은 기록 칸을 열면 제목이 한 글자씩 세로로
+ * 쪼개지고 기록 칸이 화면 밖으로 넘쳤다(2026-11-30 사용자 캡처).
+ */
+.exec-row {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: 14px;
+  padding: 11px 14px;
+  border: 1px solid var(--ws-border);
+  border-radius: 10px;
+  background: var(--ws-surface);
+}
+
+.exec-row.is-done { background: var(--n-25); border-color: var(--n-100); }
+.exec-row.is-done .exec-row-title { color: var(--ws-text-faint); text-decoration: line-through; }
+.exec-row.is-hold { background: var(--n-25); }
+.exec-row.is-compact { padding: 8px 12px; }
+
+/*
+ * 시간만 차지하는 줄(수업·알바, 나중에 약속).
+ *
+ * 회색을 하나 더 만들지 않는다 — 주간 격자의 반복 일정(#f1f3f6)이 종일 칩(#f2f4f7)과
+ * 사실상 구분되지 않는 것이 이미 그 방식의 결과다. 왼쪽 띠로 "이건 다른 종류"를 말하고,
+ * 무엇인지는 줄 안의 라벨이 글자로 말한다.
+ */
+.exec-row.is-block {
+  border-left: 3px solid var(--ws-border-strong);
+  background: var(--n-25);
+}
+.exec-row.is-block.is-running { border-left-color: var(--ws-accent); background: var(--ws-surface); }
+.exec-row.is-block .exec-row-actions { align-self: center; }
+
+/* 약속 입력. 반복 옵션이 없다 — 필드가 넷뿐이라 한 줄로 접힌다. */
+.commitment-form {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  flex-wrap: wrap;
+  margin: 8px 0;
+  padding: 10px 12px;
+  border: 1px solid var(--ws-border);
+  border-radius: 10px;
+  background: var(--n-25);
+}
+.commitment-form input[type='text'],
+.commitment-form input:not([type]),
+.commitment-form input[type='date'],
+.commitment-form input[type='time'] {
+  padding: 4px 7px;
+  border: 1px solid var(--ws-border-strong);
+  border-radius: 6px;
+  background: #fff;
+  font-size: 13.5px;
+  color: var(--ws-text);
+}
+.commitment-form-actions { display: inline-flex; align-items: center; gap: 6px; }
+
+.section-head { display: flex; align-items: center; justify-content: space-between; gap: 10px; }
+.block-row-range { font-variant-numeric: tabular-nums; font-weight: 600; }
+.exec-row.has-draft { border-color: var(--ws-draft); box-shadow: 0 0 0 1px var(--ws-draft-soft); }
+
+.exec-row-main { min-width: 0; flex: 1 1 260px; }
+
+.exec-row-headline {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  flex-wrap: wrap;
+}
+
+.exec-row-title { font-size: 15px; font-weight: 600; }
+
+.exec-row-meta {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  flex-wrap: wrap;
+  margin-top: 3px;
+  font-size: 13.5px;
+  color: var(--ws-text-dim);
+}
+
+.exec-row-time { display: inline-flex; align-items: center; gap: 4px; }
+.exec-row-dim { color: var(--ws-text-faint); }
+/* 앞 일정 기준 표현(lib/precededBy.js). 시각보다 먼저 읽히라고 본문색으로 둔다. */
+.exec-row-after { color: var(--ws-text-dim); font-weight: 600; }
+
+.exec-row-reason {
+  margin: 6px 0 0;
+  font-size: 13.5px;
+  color: var(--ws-text-dim);
+  line-height: 1.5;
+}
+
+.exec-row-hint { margin: 6px 0 0; font-size: 13px; color: var(--ws-text-faint); }
+
+.exec-row-actions {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  flex-wrap: wrap;
+  flex-shrink: 0;
+  /* 제목 아래로 내려간 줄에서는 줄 폭을 넘지 않고, 안에서 다시 접힌다. */
+  max-width: 100%;
+}
+
+.exec-tray {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  padding: 4px 6px;
+  border-radius: 8px;
+  background: var(--n-100);
+}
+
+/* 초안 겹치기 */
+
+.exec-row-draft {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  flex-wrap: wrap;
+  margin-top: 8px;
+  padding: 7px 10px;
+  border: 1px dashed var(--ws-draft);
+  border-radius: 8px;
+  background: var(--ws-draft-soft);
+  font-size: 13.5px;
+}
+
+.exec-row-draft.is-excluded {
+  border-style: solid;
+  border-color: var(--ws-border-strong);
+  background: var(--n-50);
+  color: var(--ws-text-faint);
+}
+
+.exec-row-draft-change { font-weight: 650; color: var(--ws-draft); }
+
+.draft-badge {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  padding: 2px 7px;
+  border-radius: 5px;
+  background: var(--ws-draft);
+  color: #fff;
+  font-size: 13px;
+  font-weight: 700;
+}
+
+/* 새로 만들자는 초안 줄 */
+
+.exec-row.is-draft {
+  border: 1px dashed var(--ws-draft);
+  background: var(--ws-draft-soft);
+}
+
+.exec-row.is-draft.is-excluded {
+  border-color: var(--ws-border-strong);
+  border-style: solid;
+  background: var(--n-50);
+  opacity: 0.7;
+}
+
+.draft-title-input {
+  width: 100%;
+  margin-top: 6px;
+  padding: 5px 8px;
+  border: 1px solid var(--ws-border-strong);
+  border-radius: 7px;
+  background: #fff;
+  font-size: 15px;
+  font-weight: 600;
+  color: var(--ws-text);
+}
+
+.draft-fields { display: flex; flex-wrap: wrap; gap: 8px; margin-top: 7px; }
+
+.inline-field {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  font-size: 13px;
+  color: var(--ws-text-dim);
+}
+
+.inline-field input,
+.inline-field select {
+  padding: 4px 7px;
+  border: 1px solid var(--ws-border-strong);
+  border-radius: 6px;
+  background: #fff;
+  font-size: 13.5px;
+  color: var(--ws-text);
+}
+
+.inline-field input[type='number'] { width: 66px; }
+.inline-field input:focus,
+.inline-field select:focus { outline: 2px solid var(--ws-accent); outline-offset: -1px; }
+.inline-field input:disabled,
+.inline-field select:disabled { background: var(--n-100); color: var(--ws-text-faint); }
+
+/*
+ * 지금 카드(views/today/NowCard.jsx). (2026-12-06) 예전 「지금」의 강조한 실행 줄(.focus-slot)을 대신한다.
+ * 색은 남색 하나 — 칸의 시간 막대만 진한 남색이고, 다음 일정·완료 기준은 회색 면과 글자색으로 나눈다.
+ */
+.now-card {
+  padding: 16px 20px 14px;
+  border: 1px solid var(--mantine-color-brand-2);
+  border-radius: 14px;
+  background: var(--ws-surface);
+}
+.now-card.has-draft { border-color: var(--ws-draft); box-shadow: 0 0 0 1px var(--ws-draft-soft); }
+.now-card-head { display: flex; justify-content: space-between; gap: 12px; font-size: 13px; color: var(--ws-text-dim); }
+.now-card-when { font-weight: 600; color: var(--mantine-color-brand-8); font-variant-numeric: tabular-nums; }
+.now-card-left { font-variant-numeric: tabular-nums; }
+.now-card-title { margin: 8px 0 0; font-size: inherit; font-weight: inherit; }
+.now-card-subject {
+  display: block;
+  font-size: 22px;
+  font-weight: 700;
+  line-height: 1.3;
+  letter-spacing: -0.015em;
+  color: var(--ws-text);
+}
+.now-card-detail { display: block; margin-top: 2px; font-size: 16px; font-weight: 400; line-height: 1.45; color: var(--ws-text-dim); }
+/* 제목을 누르면 항목 작업 공간(실행 줄 제목과 같은 길). 버튼처럼 보이지 않게 글자 그대로 둔다. */
+.now-card-open {
+  display: block;
+  padding: 0;
+  border: 0;
+  background: none;
+  font: inherit;
+  text-align: left;
+  cursor: pointer;
+}
+.now-card-open:hover .now-card-subject { color: var(--ws-accent-text); }
+.now-card-open:focus-visible { outline: 2px solid var(--ws-accent); outline-offset: 2px; border-radius: 4px; }
+.now-card-time { margin-top: 12px; }
+.now-card-bar { height: 8px; border-radius: 4px; background: var(--n-100); overflow: hidden; }
+.now-card-bar-fill { display: block; height: 100%; border-radius: 4px; background: var(--mantine-color-brand-6); }
+.now-card-bar-text { display: flex; justify-content: space-between; margin: 4px 0 0; font-size: 12px; color: var(--ws-text-faint); }
+.now-card-criteria { margin-top: 12px; padding: 10px 12px; border-radius: 10px; background: var(--n-50); }
+.now-card-criteria-label { margin: 0 0 2px; font-size: 12px; font-weight: 650; color: var(--ws-text-dim); }
+.now-card-criteria-text { margin: 0; font-size: 14px; line-height: 1.5; color: var(--ws-text); }
+.now-card-actions { display: flex; flex-wrap: wrap; gap: 8px; margin-top: 14px; }
+.now-card-more { margin-top: 10px; }
+.now-card-next {
+  margin: 14px 0 0;
+  padding-top: 10px;
+  border-top: 1px solid var(--n-100);
+  font-size: 13.5px;
+  color: var(--ws-text-dim);
+}
+.now-card-next-label {
+  display: inline-block;
+  margin-right: 8px;
+  padding: 1px 8px;
+  border-radius: 999px;
+  background: var(--n-100);
+  color: var(--n-700);
+  font-size: 12px;
+  font-weight: 600;
+}
+.now-card-next-gap { color: var(--ws-text-faint); }
+
+.exec-tray-move { flex-wrap: wrap; }
+.exec-tray-group { display: inline-flex; align-items: center; gap: 4px; }
+
+/* 완료·일부 수행 기록. 실제 소요시간 입력이 붙어 한 줄에 다 들어가지 않는다. */
+.exec-tray-record { flex-wrap: wrap; }
+.exec-tray-lead { font-size: 13.5px; color: var(--ws-text-dim); }
+
+.exec-tray-record input[type='number'] {
+  width: 68px;
+  padding: 4px 7px;
+  border: 1px solid var(--ws-border-strong);
+  border-radius: 6px;
+  background: #fff;
+  font-size: 13.5px;
+  color: var(--ws-text);
+}
+
+/* 실패 이유는 트레이 안에 남는다 — 입력값 옆에 있어야 무엇을 다시 할지 알 수 있다. */
+.exec-tray-error {
+  flex-basis: 100%;
+  margin: 2px 0 0;
+  font-size: 13px;
+  color: var(--ws-danger);
+}
+
+.exec-tray input[type='time'],
+.exec-tray input[type='date'] {
+  padding: 4px 7px;
+  border: 1px solid var(--ws-border-strong);
+  border-radius: 6px;
+  background: #fff;
+  font-size: 13.5px;
+  color: var(--ws-text);
+}
+
+.link-btn {
+  padding: 0;
+  border: none;
+  background: none;
+  color: var(--ws-accent);
+  font-size: inherit;
+  font-weight: 600;
+  text-decoration: underline;
+  cursor: pointer;
+}
+
+/* ===================== 지나간 항목 ===================== */
+
+/* 밀렸다는 사실은 경고가 아니라 안내다 — 빨강(위험)이 아니라 노랑(주의) 계열을 쓴다. */
+.overdue-block {
+  border-style: solid;
+  border-color: var(--ws-warn);
+  background: var(--ws-warn-soft);
+}
+
+.overdue-notes { margin: 6px 0 10px; padding: 0; list-style: none; display: flex; flex-direction: column; gap: 6px; }
+.overdue-notes li { display: flex; flex-direction: column; gap: 2px; }
+.overdue-note-title { font-size: 14px; font-weight: 600; color: var(--ws-text); overflow-wrap: anywhere; }
+/* 자리 설명. 원인을 사람이 아니라 배치로 말하는 문장이라 경고색이 아니라 본문색으로 둔다. */
+.overdue-note-why { font-size: 13.5px; line-height: 1.55; color: var(--ws-text-dim); }
+
+.overdue-actions { display: flex; gap: 6px; flex-wrap: wrap; }
+
+.overdue-group {
+  margin-bottom: 10px;
+  padding: 8px 10px 10px;
+  border: 1px solid var(--ws-border);
+  border-radius: 10px;
+  background: var(--n-25);
+}
+
+.overdue-group-head {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  margin-bottom: 4px;
+}
+
+.overdue-group-toggle {
+  width: auto;
+  flex: 1;
+  font-size: 14px;
+  font-weight: 650;
+  color: var(--ws-warn);
+}
+
+.overdue-group-toggle:hover { color: var(--ws-text); }
+.overdue-divider { margin: 12px 0 6px; font-weight: 600; color: var(--ws-text-dim); }
+
+/* ===================== 다시 잡기 검토 영역 ===================== */
+
+.reschedule {
+  margin-bottom: 16px;
+  padding: 12px 14px 10px;
+  border: 1px solid var(--ws-accent);
+  border-radius: 10px;
+  background: var(--ws-surface);
+  box-shadow: 0 1px 3px rgba(79, 70, 229, 0.12);
+}
+
+.reschedule-head {
+  display: flex;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: 12px;
+}
+
+.reschedule-head .section-title { margin-bottom: 4px; }
+.reschedule-head .section-desc { margin: 0; }
+
+.reschedule-tags {
+  display: flex;
+  align-items: center;
+  gap: 5px;
+  flex-wrap: wrap;
+  margin: 8px 0;
+  padding: 7px 0;
+  border-top: 1px solid var(--ws-border);
+  border-bottom: 1px solid var(--ws-border);
+}
+
+.reschedule-tags-label { font-size: 13px; font-weight: 600; color: var(--ws-text-faint); }
+
+.reschedule-list { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; gap: 6px; }
+
+/* 항목 하나가 한 눈에 들어와야 한다 — 제목·기존 시각·추천을 한 줄, 선택지를 한 줄로 둔다. */
+.reschedule-item {
+  padding: 6px 9px;
+  border: 1px solid var(--ws-border);
+  border-radius: 9px;
+  background: var(--n-25);
+}
+
+.reschedule-item-head {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  flex-wrap: wrap;
+  margin-bottom: 5px;
+  font-size: 13.5px;
+}
+
+.reschedule-item-title { font-size: 14.5px; font-weight: 650; }
+.reschedule-item-actions { display: flex; align-items: center; gap: 5px; flex-wrap: wrap; }
+
+.reschedule-item-actions input[type='time'],
+.reschedule-item-actions input[type='date'] {
+  padding: 4px 7px;
+  border: 1px solid var(--ws-border-strong);
+  border-radius: 6px;
+  background: #fff;
+  font-size: 13.5px;
+}
+
+.reschedule-preview {
+  margin-top: 10px;
+  padding-top: 8px;
+  border-top: 1px solid var(--ws-border);
+}
+
+.reschedule-preview-title { margin: 0 0 6px; font-size: 13.5px; font-weight: 650; color: var(--ws-text-dim); }
+
+.reschedule-preview-list {
+  list-style: none;
+  margin: 0 0 6px;
+  padding: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 3px;
+  font-size: 13.5px;
+}
+
+.reschedule-preview-list li { display: flex; align-items: center; gap: 8px; }
+.reschedule-preview-time { min-width: 92px; font-weight: 650; color: var(--ws-accent-text); }
+
+.reschedule-foot {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  margin-top: 10px;
+  padding-top: 8px;
+  border-top: 1px solid var(--ws-border);
+}
+
+.reschedule-foot .mantine-Button-filled { margin-left: auto; }
+
+/* ===================== 빈 상태 ===================== */
+
+.empty-block {
+  padding: 22px;
+  border: 1px dashed var(--ws-border-strong);
+  border-radius: 10px;
+  background: var(--ws-surface);
+  text-align: left;
+}
+
+.empty-title { margin: 0 0 4px; font-size: 15px; font-weight: 650; }
+.empty-desc { margin: 0 0 12px; font-size: 14px; color: var(--ws-text-dim); line-height: 1.55; max-width: 52ch; }
+
+/* ===================== 빠른 추가 / 프로젝트 만들기 ===================== */
+
+.quick-add,
+.project-create {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  flex-wrap: wrap;
+  margin-bottom: 14px;
+  padding: 12px 14px;
+  border: 1px solid var(--ws-border);
+  border-radius: 10px;
+  background: var(--ws-surface);
+}
+
+.quick-add-title,
+.project-create-title,
+.project-create-group {
+  padding: 7px 10px;
+  border: 1px solid var(--ws-border-strong);
+  border-radius: 8px;
+  font-size: 14px;
+  color: var(--ws-text);
+}
+
+.quick-add-title { flex: 1; min-width: 200px; }
+.project-create-title { flex: 1.4; min-width: 220px; }
+.project-create-group { flex: 1; min-width: 180px; }
+
+.project-create-hint {
+  flex-basis: 100%;
+  margin: 2px 0 0;
+  font-size: 13px;
+  color: var(--ws-text-faint);
+}
+
+/* ===================== 프로젝트 ===================== */
+
+.project-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(260px, 1fr));
+  gap: 10px;
+}
+
+.project-card {
+  display: flex;
+  flex-direction: column;
+  gap: 7px;
+  padding: 14px;
+  border: 1px solid var(--ws-border);
+  border-radius: 10px;
+  background: var(--ws-surface);
+  text-align: left;
+  cursor: pointer;
+}
+
+.project-card:hover { border-color: var(--ws-accent); background: #fcfcff; }
+.project-card:focus-visible { outline: 2px solid var(--ws-accent); outline-offset: 2px; }
+
+.project-card-title { font-size: 15.5px; font-weight: 650; }
+.project-card-status { font-size: 13.5px; color: var(--ws-text-dim); }
+
+.project-card-progress {
+  display: block;
+  height: 4px;
+  border-radius: 999px;
+  background: var(--n-100);
+  overflow: hidden;
+}
+
+.project-card-progress-fill { display: block; height: 100%; background: var(--ws-accent); }
+
+.project-card-foot {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  flex-wrap: wrap;
+  margin-top: 2px;
+}
+
+.project-card-open {
+  margin-left: auto;
+  display: inline-flex;
+  align-items: center;
+  gap: 3px;
+  font-size: 13px;
+  font-weight: 600;
+  color: var(--ws-accent);
+}
+
+.project-head { display: flex; align-items: center; gap: 10px; }
+.project-head-actions { display: flex; gap: 4px; }
+
+.project-status {
+  margin-bottom: 20px;
+  padding: 14px 16px;
+  border: 1px solid var(--ws-border);
+  border-radius: 10px;
+  background: var(--ws-surface);
+}
+
+.project-status-line {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  flex-wrap: wrap;
+  margin-bottom: 6px;
+  font-size: 14px;
+}
+
+.project-status-label {
+  min-width: 66px;
+  font-size: 13px;
+  font-weight: 600;
+  color: var(--ws-text-faint);
+}
+
+.project-status-value { font-weight: 600; }
+
+.project-ask-row {
+  display: flex;
+  gap: 6px;
+  flex-wrap: wrap;
+  margin-top: 12px;
+  padding-top: 12px;
+  border-top: 1px solid var(--ws-border);
+}
+
+.collapse-head {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  width: 100%;
+  padding: 6px 0;
+  border: none;
+  background: none;
+  cursor: pointer;
+  color: var(--ws-text);
+}
+
+.collapse-head:hover .section-title { color: var(--ws-accent); }
+.collapse-head .section-title { margin: 0; }
+
+.structure-shell {
+  display: grid;
+  grid-template-columns: minmax(240px, 320px) minmax(0, 1fr);
+  gap: 14px;
+  margin-top: 10px;
+  padding: 12px;
+  border: 1px solid var(--ws-border);
+  border-radius: 10px;
+  background: var(--ws-surface);
+}
+
+/* 자료 */
+
+.material-upload {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  flex-wrap: wrap;
+  margin-bottom: 10px;
+}
+
+.material-type {
+  padding: 6px 9px;
+  border: 1px solid var(--ws-border-strong);
+  border-radius: 7px;
+  font-size: 13.5px;
+  background: #fff;
+}
+
+.material-list { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; gap: 6px; }
+
+/* 자료 보기(전체/주차별)와 정렬. 목록 바로 위 한 줄. */
+.material-list-toolbar {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  flex-wrap: wrap;
+  margin: 4px 0 8px;
+}
+.material-week-group + .material-week-group { margin-top: 14px; }
+.material-week-group-title {
+  margin: 0 0 6px;
+  font-size: 13.5px;
+  font-weight: 600;
+  color: var(--ws-text-dim);
+}
+
+.material-item {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  flex-wrap: wrap;
+  padding: 9px 12px;
+  border: 1px solid var(--ws-border);
+  border-radius: 9px;
+  background: var(--ws-surface);
+  font-size: 14px;
+}
+
+.material-name { font-weight: 600; }
+.material-actions { margin-left: auto; display: flex; gap: 6px; }
+.material-review-slot { flex-basis: 100%; margin-top: 8px; }
+
+/*
+  프로젝트 화면의 연결된 자료 = 표. 한 자료가 한 줄이다(파일 · 역할 · 주차 · 분석 · 동작).
+  자료함 등 다른 화면의 .material-item 카드 모양은 건드리지 않도록 .project-material-table 아래로만 건다.
+*/
+.project-material-table {
+  --pm-cols: 16px minmax(0, 1fr) 148px 112px 104px 150px;
+}
+.pm-head {
+  display: grid;
+  grid-template-columns: var(--pm-cols);
+  gap: 0 10px;
+  padding: 0 12px 6px;
+  font-size: 12px;
+  color: var(--ws-text-faint);
+}
+.pm-head-actions { text-align: right; }
+.project-material-table .material-week-group {
+  border: 1px solid var(--ws-border);
+  border-radius: 10px;
+  overflow: hidden;
+  background: var(--ws-surface);
+}
+.project-material-table .material-week-group + .material-week-group { margin-top: 10px; }
+.project-material-table .material-week-group-title {
+  margin: 0;
+  padding: 7px 12px;
+  background: var(--n-50);
+  font-size: 12.5px;
+  border-bottom: 1px solid var(--ws-border);
+}
+.project-material-table .material-list { gap: 0; }
+.project-material-row {
+  display: grid;
+  grid-template-columns: var(--pm-cols);
+  align-items: center;
+  gap: 0 10px;
+  padding: 5px 12px;
+  min-height: 40px;
+  border: 0;
+  border-radius: 0;
+  background: transparent;
+  font-size: 13px;
+}
+.project-material-row + .project-material-row { border-top: 1px solid var(--ws-border); }
+.project-material-row:hover { background: var(--n-50); }
+.project-material-row .pm-icon { color: var(--ws-text-faint); }
+.project-material-row .material-name {
+  font-weight: 500;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.pm-cell { min-width: 0; }
+/* 역할·주차 드롭다운: 표 안에서 조용하게, 그래도 늘 드롭다운으로 보이게(화살표 유지). */
+.project-material-row .material-type,
+.project-material-row .mw-select { width: 100%; padding: 0; border: 0; background: transparent; }
+.project-material-row .mantine-NativeSelect-input {
+  border-color: var(--ws-border);
+  background: var(--ws-surface);
+}
+.project-material-row .mantine-NativeSelect-input:hover { border-color: var(--ws-border-strong); }
+.project-material-row .material-week { display: flex; width: 100%; }
+/* 주차 칩은 드롭다운과 같은 말을 한 번 더 하므로 표에서는 뺀다. AI 추천은 드롭다운 글자색으로 구분한다. */
+.project-material-row .material-week-chip { display: none; }
+.project-material-row .material-week:has(.material-week-chip.is-suggested) .mantine-NativeSelect-input { color: var(--ws-draft); border-style: dashed; border-color: var(--ws-draft); }
+.project-material-row .material-week:has(.material-week-chip.is-warn) .mantine-NativeSelect-input { color: var(--ws-warn); }
+.project-material-row .chip { font-size: 11.5px; }
+.project-material-row .analysis-status-detail { display: none; }
+.pm-actions { margin-left: 0; display: flex; justify-content: flex-end; align-items: center; gap: 2px; }
+.pm-detail { grid-column: 2 / -1; margin: 2px 0 4px; }
+.pm-detail .material-stages { margin: 0; }
+.pm-detail .material-stage-next { display: none; }
+.project-material-row .material-review-slot { margin-top: 6px; }
+
+@media (max-width: 760px) {
+  .project-material-table { --pm-cols: 16px minmax(0, 1fr) auto; }
+  .pm-head { display: none; }
+  .project-material-row { row-gap: 4px; }
+  .project-material-row .pm-role,
+  .project-material-row .pm-week,
+  .project-material-row .pm-status { grid-column: 2 / -1; }
+  .project-material-row .pm-actions { grid-row: 1; grid-column: 3; }
+}
+
+/* 자료함 (최상위 자료 화면) */
+
+.material-filters { display: flex; gap: 6px; margin: 4px 0 12px; }
+
+.material-filter {
+  padding: 5px 11px;
+  border: 1px solid var(--ws-border-strong);
+  border-radius: 7px;
+  background: var(--ws-surface);
+  color: var(--ws-text-dim);
+  font-size: 13.5px;
+  font-weight: 600;
+  cursor: pointer;
+  transition: background 0.12s, border-color 0.12s, color 0.12s;
+}
+
+.material-filter:hover { background: var(--n-100); color: var(--ws-text); }
+
+.material-filter.is-active {
+  background: var(--ws-accent-soft);
+  border-color: var(--ws-accent);
+  color: var(--ws-accent-text);
+}
+
+.material-filter:focus-visible { outline: 2px solid var(--ws-accent); outline-offset: 2px; }
+
+/*
+  행 전체가 <button>이었는데 그 안에 연결 버튼을 넣을 수 없어 컨테이너로 바꿨습니다.
+  테두리·배경·패딩·hover는 여기 남고, 클릭 가능한 것은 안쪽 두 버튼입니다.
+
+  cursor: pointer를 여기 두지 않습니다 — 연결 버튼 옆 빈 공간에서도 손가락 커서가 뜨는데
+  거기는 눌러도 아무 일이 없습니다.
+*/
+.material-row {
+  width: 100%;
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  padding: 10px 12px;
+  border: 1px solid var(--ws-border);
+  border-radius: 9px;
+  background: var(--ws-surface);
+  text-align: left;
+  font-size: 14px;
+  transition: border-color 0.12s, background 0.12s;
+}
+
+.material-row:hover { border-color: var(--ws-text-faint); background: var(--n-25); }
+
+/* 컨테이너는 이제 포커스를 받지 않습니다. 포커스 링은 실제로 눌리는 제목 영역으로 옮깁니다. */
+.material-row-main:focus-visible { outline: 2px solid var(--ws-accent); outline-offset: 2px; }
+
+/* 제목 영역. 버튼 기본 스타일을 지웁니다. */
+.material-row-main {
+  flex: 1 1 auto;
+  min-width: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  padding: 0;
+  border: none;
+  background: none;
+  text-align: left;
+  cursor: pointer;
+  font: inherit;
+  color: inherit;
+}
+
+.material-row-side {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  flex-shrink: 0;
+}
+
+/*
+  min-width: 0이 .material-row-main에 없으면 flex 자식이 줄어들지 않아 긴 파일명이
+  오른쪽 버튼을 밀어냅니다. 잘리는 것은 여기서 처리합니다.
+*/
+.material-row-name {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  min-width: 0;
+  font-weight: 600;
+  color: var(--ws-text);
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.material-row-meta { font-size: 13px; color: var(--ws-text-faint); }
+
+/* margin-left: auto는 이제 .material-row-side가 오른쪽으로 붙는 것으로 대체됩니다. */
+.material-row-links {
+  font-size: 13.5px;
+  color: var(--ws-text-dim);
+  text-align: right;
+}
+
+/*
+  행 안에서 펼쳐지는 연결 폼. 기본 12px는 행과 떨어져 보여서, 같은 행에 속한 것으로
+  읽히도록 좁힙니다. 행 사이 간격은 .material-list의 gap이 이미 맡고 있습니다.
+*/
+.material-item-row .material-link-form { margin-top: 6px; }
+
+.material-row-links-label {
+  margin-right: 6px;
+  font-size: 12.5px;
+  font-weight: 650;
+  color: var(--ws-text-faint);
+}
+
+.material-detail-actions { display: flex; gap: 8px; flex-wrap: wrap; margin-top: 10px; }
+
+/*
+  시각적으로만 감춘다. hidden 속성이나 display:none은 접근성 트리에서 요소를 제거해
+  키보드·스크린리더로 도달할 수 없게 만든다.
+*/
+.visually-hidden {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  margin: -1px;
+  padding: 0;
+  overflow: hidden;
+  clip: rect(0 0 0 0);
+  clip-path: inset(50%);
+  white-space: nowrap;
+}
+
+.material-link-form {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  flex-wrap: wrap;
+  margin-top: 12px;
+  padding: 12px;
+  border: 1px solid var(--ws-border);
+  border-radius: 9px;
+  background: var(--ws-surface);
+}
+
+/*
+  역할 선택 옆에 붙는 설명 한 줄. 폼 전체 폭을 차지해 select 바로 아래에 오게 한다 —
+  라벨("강의계획서")만 보면 파일의 종류로 읽히므로 이 문장이 항상 같이 보여야 한다.
+*/
+.material-form-hint {
+  flex-basis: 100%;
+  margin: 0;
+  font-size: 13px;
+  color: var(--ws-text-faint);
+}
+
+/* 자료 상세의 분석 이력 — 어느 프로젝트 맥락의 해석인지가 먼저 읽혀야 한다. */
+.analysis-history-item { align-items: baseline; }
+.analysis-history-course { font-weight: 650; }
+.analysis-history-summary {
+  flex-basis: 100%;
+  margin: 0;
+  font-size: 13px;
+  color: var(--ws-text-dim);
+  line-height: 1.5;
+}
+
+/* 보관함 — 프로젝트 목록 맨 아래 접기 영역. 별도 페이지를 만들지 않는다. */
+.archive-box { margin-top: 22px; }
+.archive-box .material-list { margin-top: 8px; }
+.archive-count { color: var(--ws-text-faint); font-size: 13.5px; }
+
+.material-confirm {
+  margin-top: 12px;
+  padding: 14px;
+  border: 1px solid var(--ws-border-strong);
+  border-radius: 9px;
+  background: var(--ws-surface);
+}
+
+.material-confirm-line { margin: 0 0 6px; font-size: 14px; line-height: 1.55; }
+.material-confirm .material-detail-actions { margin-top: 12px; }
+
+/* ===================== 주간 격자 ===================== */
+
+.week-nav { display: flex; align-items: center; gap: 4px; }
+
+.week-grid-wrap {
+  border: 1px solid var(--ws-border);
+  border-radius: 10px;
+  background: var(--ws-surface);
+  overflow: hidden;
+  margin-bottom: 18px;
+}
+
+.week-grid-head,
+.week-grid-allday,
+.week-grid-body {
+  display: grid;
+  grid-template-columns: 46px repeat(7, minmax(0, 1fr));
+}
+
+.week-grid-head { border-bottom: 1px solid var(--ws-border); }
+
+.week-grid-day {
+  padding: 7px 4px;
+  text-align: center;
+  border-left: 1px solid var(--ws-border);
+  font-size: 13px;
+  color: var(--ws-text-dim);
+}
+
+.week-grid-day.is-today { background: var(--ws-accent-soft); color: var(--ws-accent-text); font-weight: 700; }
+.week-grid-dow { display: block; font-weight: 650; }
+.week-grid-date { display: block; font-size: 13px; }
+
+.week-grid-allday { border-bottom: 1px solid var(--ws-border); min-height: 30px; }
+
+.week-grid-allday-cell {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 3px;
+  padding: 4px;
+  border-left: 1px solid var(--ws-border);
+  min-height: 30px;
+}
+
+.allday-chip {
+  max-width: 100%;
+  padding: 2px 6px;
+  border: 1px solid var(--ws-border-strong);
+  border-radius: 5px;
+  background: var(--n-100);
+  font-size: 13px;
+  color: var(--ws-text-dim);
+  cursor: pointer;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.allday-chip.is-draft {
+  display: inline-flex;
+  align-items: center;
+  gap: 3px;
+  border-style: dashed;
+  border-color: var(--ws-draft);
+  background: var(--ws-draft-soft);
+  color: var(--ws-draft);
+  cursor: default;
+}
+
+.week-grid-body {
+  position: relative;
+  max-height: calc(100vh - 330px);
+  min-height: 320px;
+  overflow-y: auto;
+}
+
+.week-grid-gutter { position: relative; }
+
+.week-grid-allday .week-grid-gutter {
+  padding: 6px 4px;
+  font-size: 12.5px;
+  color: var(--ws-text-faint);
+  text-align: right;
+}
+
+.week-grid-hour-label {
+  position: absolute;
+  right: 6px;
+  font-size: 12.5px;
+  color: var(--ws-text-faint);
+  transform: translateY(-6px);
+}
+
+.week-grid-col { position: relative; border-left: 1px solid var(--ws-border); }
+.week-grid-col.is-today { background: #fbfbff; }
+
+.week-grid-line {
+  position: absolute;
+  left: 0;
+  right: 0;
+  border-top: 1px solid var(--n-100);
+}
+
+.grid-block {
+  position: absolute;
+  left: 3px;
+  right: 3px;
+  display: flex;
+  flex-direction: column;
+  gap: 1px;
+  padding: 3px 6px;
+  border: 1px solid var(--ws-accent);
+  border-left: 3px solid var(--ws-accent);
+  border-radius: 6px;
+  background: var(--ws-accent-soft);
+  color: var(--ws-accent-text);
+  font-size: 13px;
+  text-align: left;
+  overflow: hidden;
+  cursor: pointer;
+}
+
+.grid-block:hover { filter: brightness(0.97); }
+.grid-block:focus-visible { outline: 2px solid var(--ws-accent); outline-offset: 1px; }
+.grid-block-time { display: inline-flex; align-items: center; gap: 3px; font-weight: 700; }
+.grid-block-title { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-weight: 600; }
+/* 1시간 이하 블록: 시각과 제목을 한 줄에(두 줄이면 제목이 칸 밖으로 잘린다). */
+.grid-block.is-short { flex-direction: row; align-items: center; gap: 4px; padding-top: 1px; padding-bottom: 1px; }
+.grid-block.is-short .grid-block-time { flex: none; }
+.grid-block.is-short .grid-block-title { min-width: 0; }
+/* 일정 탭에서 계획을 확정한 직후 한 줄 안내. */
+.period-notice {
+  display: flex; align-items: center; gap: 10px; flex-wrap: wrap;
+  margin: 0 0 14px; padding: 10px 14px; border-radius: var(--mantine-radius-md);
+  background: var(--ws-ok-soft); color: var(--ws-ok); font-weight: 600; font-size: 14px;
+}
+.period-notice > span { flex: 1; min-width: 200px; }
+
+/*
+ * (2026-12-08) 옮긴 뒤 관계 안내 — "자료구조 시험(12/8 화 14:00) 뒤예요. 그대로 둬도 돼요." 실패(view-error, 붉은색)가 아니라
+ * 알림이라 노란 결로 두고, 닫을 수 있다. 옮기기는 이미 끝났다(설계 23번 2단계: 사람이 옮기면 막지 않고 알려만 준다).
+ */
+.relation-notice {
+  display: flex; align-items: center; gap: 8px; flex-wrap: wrap;
+  margin: 8px 0; padding: 8px 12px; border-radius: 8px;
+  border: 1px solid var(--ws-warn); background: var(--ws-warn-soft);
+  color: var(--ws-text); font-size: 13.5px;
+}
+.relation-notice > span { flex: 1; min-width: 200px; }
+.relation-notice-icon { color: var(--ws-warn); flex: none; }
+
+/*
+ * 장소. 제목보다 약하게 두고, 블록이 짧으면 잘린다 — 전체 문자열은 tooltip이 계속 갖고
+ * 있다. 15분짜리 블록에 두 줄을 욱여넣느라 제목을 밀어내는 쪽이 더 나쁘다.
+ */
+.grid-block-place {
+  overflow: hidden; text-overflow: ellipsis; white-space: nowrap;
+  font-size: 11px; opacity: 0.75;
+}
+
+.grid-block.status-done { background: var(--n-100); border-color: var(--ws-border-strong); color: var(--ws-text-faint); }
+.grid-block.status-hold { background: var(--n-50); border-style: dotted; color: var(--ws-text-faint); }
+/* 끌어 옮기는 중인 확정 일정. 평소 커서는 그대로 둔다 — 누르면 상세가 열리는 것이 먼저다. */
+.grid-block.is-movable.is-dragging { cursor: grabbing; opacity: 0.75; }
+
+.grid-block.is-draft {
+  border: 1px dashed var(--ws-draft);
+  border-left: 3px dashed var(--ws-draft);
+  background: var(--ws-draft-soft);
+  color: var(--ws-draft);
+  cursor: grab;
+  touch-action: none;
+}
+
+.grid-block.is-draft.is-dragging { cursor: grabbing; opacity: 0.75; }
+
+/*
+ * 길이 손잡이. 블록의 위·아래 끝 5px이다 — 가운데는 예전처럼 누르기·끌어 옮기기로 남는다.
+ * 평소에는 안 보이고, 블록에 마우스를 올리면 끝에 짧은 줄이 나타난다(끝을 잡을 수 있다는 표시).
+ */
+.grid-block-resize {
+  position: absolute;
+  left: 0;
+  right: 0;
+  height: 5px;
+  cursor: ns-resize;
+  touch-action: none;
+  user-select: none;
+}
+.grid-block-resize.is-start { top: 0; }
+.grid-block-resize.is-end { bottom: 0; }
+.grid-block-resize::after {
+  content: '';
+  position: absolute;
+  left: calc(50% - 9px);
+  width: 18px;
+  height: 2px;
+  border-radius: 1px;
+  background: currentColor;
+  opacity: 0;
+}
+.grid-block-resize.is-start::after { top: 1px; }
+.grid-block-resize.is-end::after { bottom: 1px; }
+.grid-block:hover .grid-block-resize::after,
+.grid-block.is-resizing .grid-block-resize::after { opacity: 0.55; }
+/* 길이를 바꾸는 중(또는 반복 일정의 범위를 고르는 중)인 블록은 다른 블록 위로 올린다. */
+.week-grid-col .grid-block.is-resizing { z-index: 3; box-shadow: 0 2px 8px rgba(20, 30, 50, 0.16); }
+
+/* 반복 일정의 길이를 바꿔 놓은 뒤 「이번만 / 매주」. 그 블록 바로 아래(자리가 없으면 위)에 선다. */
+.grid-resize-choice {
+  position: absolute;
+  left: 3px;
+  right: 3px;
+  z-index: 4;
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  padding: 5px 6px 6px;
+  border: 1px solid var(--ws-border-strong);
+  border-radius: 6px;
+  background: #fff;
+  box-shadow: 0 4px 14px rgba(20, 30, 50, 0.18);
+  font-size: 12.5px;
+}
+.grid-resize-choice-range { font-weight: 700; color: var(--ws-text); white-space: nowrap; }
+.grid-resize-choice-actions { display: flex; gap: 4px; }
+.grid-resize-choice-actions button {
+  flex: 1;
+  min-width: 0;
+  padding: 3px 4px;
+  border: 1px solid var(--ws-border-strong);
+  border-radius: 5px;
+  background: #fff;
+  color: var(--ws-text);
+  font-size: 12.5px;
+  font-weight: 600;
+  white-space: nowrap;
+  cursor: pointer;
+}
+.grid-resize-choice-actions button.is-primary {
+  border-color: var(--ws-accent);
+  background: var(--ws-accent);
+  color: #fff;
+}
+.grid-resize-choice-actions button:focus-visible { outline: 2px solid var(--ws-accent); outline-offset: 1px; }
+.grid-block.is-draft.is-excluded { opacity: 0.45; border-color: var(--ws-border-strong); color: var(--ws-text-faint); }
+.grid-block.is-move { background: #fff; }
+.grid-block.is-draft.is-readonly { cursor: default; touch-action: auto; }
+
+/* 계획 초안의 주간 블록 미리보기. 좁은 상담 칸에서도 일곱 칸이 다 보이게 글씨와 높이를 줄인다. */
+.plan-week-preview { margin-top: 6px; }
+.plan-week-preview .week-grid-wrap { margin-bottom: 4px; }
+.plan-week-preview .week-grid-body { max-height: 420px; }
+.plan-week-preview .grid-block-title { overflow: hidden; text-overflow: ellipsis; }
+
+/* ===================== 적용 바 ===================== */
+
+.apply-bar {
+  display: flex;
+  align-items: center;
+  gap: 16px;
+  flex-wrap: wrap;
+  padding: 12px 28px;
+  border-top: 2px solid var(--ws-draft);
+  background: var(--ws-draft-soft);
+}
+
+.apply-bar-text { display: flex; align-items: center; gap: 10px; color: var(--ws-draft); }
+.apply-bar-title { margin: 0; font-size: 14.5px; font-weight: 700; }
+.apply-bar-dim { font-weight: 500; color: var(--ws-text-dim); }
+.apply-bar-sub { margin: 2px 0 0; font-size: 13px; color: var(--ws-text-dim); font-weight: 500; }
+.apply-bar-error { margin: 0; font-size: 13.5px; color: var(--ws-danger); }
+.apply-bar-actions { margin-left: auto; display: flex; gap: 8px; }
+
+/*
+ * (2026-11-29 안5) 일정 탭 계획 초안 바: 제목 줄의 "강도 [많이 ▾]" 셀렉트와 「이전 초안으로」.
+ * 한 줄로 고정한다 — 글 쪽이 줄어들고(말줄임) 버튼은 줄바꿈하지 않는다.
+ */
+.ppb-title-row { display: flex; align-items: center; gap: 10px; margin: 0; }
+.ppb-select { display: inline-flex; align-items: center; gap: 6px; font-size: 13px; font-weight: 600; color: var(--ws-text-dim); }
+.ppb-opt { display: flex; flex-direction: column; gap: 1px; }
+.ppb-opt-label { font-weight: 600; font-size: 13px; }
+.ppb-opt-hint { font-size: 12px; color: var(--ws-text-dim); }
+.ppb-link { border: 0; background: none; padding: 0; color: var(--ws-accent); font-weight: 600; cursor: pointer; text-decoration: underline; font-size: inherit; }
+.ppb-link:disabled { cursor: default; opacity: 0.6; }
+.period-plan-bar.ppb-sel { flex-wrap: nowrap; }
+.ppb-sel .apply-bar-text { flex: 1 1 auto; min-width: 0; }
+.ppb-sel .apply-bar-text > div { min-width: 0; }
+.ppb-sel .ppb-title-row { flex-wrap: nowrap; }
+.ppb-sel .ppb-title-row > span:first-child, .ppb-sel .apply-bar-sub { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.ppb-sel .ppb-select { flex: none; }
+.ppb-sel .apply-bar-error { flex: 0 1 auto; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.ppb-sel .apply-bar-actions { flex: none; flex-wrap: nowrap; }
+
+/* ===================== 기록 ===================== */
+
+.record-row {
+  display: flex;
+  align-items: flex-start;
+  gap: 10px;
+  padding: 10px 14px;
+  border: 1px solid var(--ws-border);
+  border-radius: 10px;
+  background: var(--ws-surface);
+}
+
+.record-row.outcome-done { color: var(--ws-ok); }
+.record-row.outcome-partial { color: var(--ws-warn); }
+.record-row.outcome-none { color: var(--ws-text-faint); }
+
+.record-row-main { min-width: 0; flex: 1; color: var(--ws-text); }
+.record-row-title { font-size: 14.5px; font-weight: 600; }
+.record-row-meta { display: flex; gap: 6px; flex-wrap: wrap; margin-top: 4px; }
+.record-row-note { margin: 5px 0 0; font-size: 13.5px; color: var(--ws-text-dim); }
+
+/* ===================== 오른쪽 AI 패널 ===================== */
+
+.ai-panel {
+  display: flex;
+  flex-direction: column;
+  height: 100vh;
+  background: var(--ws-surface);
+  border-left: 1px solid var(--ws-border);
+  min-width: 0;
+}
+
+.ai-panel-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  padding: 12px 12px 10px 16px;
+  border-bottom: 1px solid var(--ws-border);
+}
+
+.ai-panel-title { display: inline-flex; align-items: center; gap: 6px; font-size: 15px; font-weight: 700; }
+.ai-panel-head-actions { display: flex; gap: 2px; }
+
+.ai-panel-scope {
+  display: flex;
+  align-items: baseline;
+  gap: 8px;
+  padding: 8px 16px;
+  border-bottom: 1px solid var(--ws-border);
+  background: var(--n-25);
+}
+
+.ai-panel-scope-label { font-size: 13px; color: var(--ws-text-faint); }
+.ai-panel-scope-value { font-size: 13.5px; font-weight: 650; color: var(--ws-accent-text); }
+
+.ai-panel-body {
+  flex: 1;
+  min-height: 0;
+  overflow-y: auto;
+  padding: 14px 16px;
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+}
+
+.ai-panel-back { align-self: flex-start; }
+
+.ai-hint { margin: 0; font-size: 13.5px; color: var(--ws-text-dim); line-height: 1.55; }
+.ai-error { margin: 0; font-size: 13.5px; color: var(--ws-danger); }
+.ai-empty { display: flex; flex-direction: column; gap: 10px; }
+.ai-prompt-list { display: flex; flex-direction: column; gap: 6px; }
+
+.ai-prompt {
+  padding: 8px 11px;
+  border: 1px solid var(--ws-border-strong);
+  border-radius: 8px;
+  background: var(--n-25);
+  font-size: 13.5px;
+  color: var(--ws-text-dim);
+  text-align: left;
+  cursor: pointer;
+}
+
+.ai-prompt:hover { background: var(--ws-accent-soft); border-color: var(--ws-accent); color: var(--ws-accent-text); }
+
+.ai-bubble {
+  max-width: 95%;
+  padding: 9px 12px;
+  border-radius: 12px;
+  font-size: 14px;
+  line-height: 1.6;
+  white-space: pre-wrap;
+  word-break: break-word;
+}
+
+.ai-bubble p { margin: 0; }
+.ai-bubble-user { align-self: flex-end; background: var(--ws-accent); color: #fff; border-bottom-right-radius: 4px; }
+.ai-bubble-assistant { align-self: flex-start; background: var(--n-100); color: var(--ws-text); border-bottom-left-radius: 4px; }
+
+.ai-cursor {
+  display: inline-block;
+  width: 2px;
+  height: 14px;
+  margin-left: 2px;
+  background: currentColor;
+  vertical-align: text-bottom;
+  animation: ws-blink 1s steps(2) infinite;
+}
+
+@keyframes ws-blink { 50% { opacity: 0; } }
+
+.ai-offer-btn { align-self: flex-start; }
+
+.ai-draft-link {
+  display: flex;
+  align-items: flex-start;
+  gap: 7px;
+  padding: 10px 12px;
+  border: 1px dashed var(--ws-draft);
+  border-radius: 9px;
+  background: var(--ws-draft-soft);
+  color: var(--ws-draft);
+  font-size: 13.5px;
+  font-weight: 600;
+  text-align: left;
+  cursor: pointer;
+  line-height: 1.5;
+}
+
+.ai-draft-link:hover { background: #ede7ff; }
+
+.ai-applied { display: flex; align-items: center; gap: 6px; margin: 0; font-size: 13.5px; color: var(--ws-ok); }
+
+.ai-context-card {
+  padding: 11px 12px;
+  border: 1px solid var(--ws-border-strong);
+  border-radius: 9px;
+  background: var(--n-25);
+}
+
+.ai-context-heading { margin: 0 0 6px; font-size: 13.5px; font-weight: 700; }
+.ai-context-before { margin: 0; font-size: 13.5px; color: var(--ws-text-faint); text-decoration: line-through; }
+.ai-context-after { margin: 2px 0 0; font-size: 13.5px; color: var(--ws-text); font-weight: 600; }
+.ai-context-reason { margin: 6px 0 0; font-size: 13px; color: var(--ws-text-dim); line-height: 1.5; }
+.ai-context-resolved { margin: 8px 0 0; font-size: 13px; color: var(--ws-ok); }
+.ai-context-actions { display: flex; gap: 6px; margin-top: 9px; }
+
+/* AI 일정 후보 카드(약속·반복 일정). Context 카드와 같은 자리에 서지만 담는 것이 다르다. */
+.ai-schedule-card {
+  padding: 11px 12px;
+  border: 1px solid var(--ws-border-strong);
+  border-left: 3px solid var(--ws-warn);
+  border-radius: 9px;
+  background: var(--n-25);
+}
+.ai-schedule-card.is-resolved { border-left-color: var(--ws-border-strong); background: var(--n-25); }
+.ai-schedule-head { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; }
+.ai-schedule-title { font-size: 14.5px; font-weight: 700; }
+/* 끝난 카드(적용함·적용 안 함)를 대화에서 치우는 X. 제목 줄 오른쪽 끝에 붙는다. */
+.ai-card-close { margin-left: auto; flex: none; }
+.ai-schedule-line { margin: 3px 0 0; font-size: 13.5px; color: var(--ws-text-dim); }
+.ai-schedule-resolved { margin: 6px 0 0; font-size: 13px; color: var(--ws-ok); }
+.ai-schedule-actions { display: flex; gap: 6px; margin-top: 9px; flex-wrap: wrap; }
+/* 서버가 규칙대로 채운 값의 안내(추측 아님). 요약 줄과 같은 톤, 조금 더 흐리게. */
+.ai-schedule-note { margin: 4px 0 0; font-size: 12.5px; color: var(--ws-text-dim); opacity: 0.85; }
+/* 확인 없이 넣은 값이 있을 때만 뜨는 뱃지. 안내 줄보다 눈에 띄어야 한다 — 적용 전에 봐야 하는 것. */
+.ai-schedule-assumed {
+  display: inline-block; margin: 6px 0 0; padding: 3px 8px; border-radius: 6px;
+  font-size: 12.5px; font-weight: 600; color: #8a4b00; background: #fff3e0; border: 1px solid #f1c48a;
+}
+
+/* 후보가 여럿일 때만 뜨는 줄. 카드 위에 얹고 카드 자체는 건드리지 않는다. */
+.ai-schedule-batch {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  padding: 7px 12px;
+  border: 1px solid var(--ws-border-strong);
+  border-radius: 9px;
+  background: var(--n-25);
+  font-size: 13.5px;
+  color: var(--ws-text-dim);
+}
+
+/* 이미지 첨부. 보내기 버튼과 크기를 맞추되 강조하지 않는다 — 대화가 주 경로다. */
+.ai-attach { width: 40px; height: 40px; padding: 0; flex-shrink: 0; }
+
+/* ===== 상담 교재 사진(첨부 메뉴·트레이·말풍선 칩) ===== */
+.ai-attach-wrap { position: relative; flex-shrink: 0; }
+.ai-attach-menu {
+  position: absolute;
+  bottom: calc(100% + 6px);
+  left: 0;
+  z-index: 20;
+  display: flex;
+  flex-direction: column;
+  min-width: 176px;
+  padding: 4px;
+  background: var(--ws-surface);
+  border: 1px solid var(--ws-border-strong);
+  border-radius: 8px;
+  box-shadow: 0 6px 20px rgba(15, 23, 42, 0.12);
+}
+.ai-attach-menu button {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  padding: 8px 10px;
+  border: 0;
+  border-radius: 6px;
+  background: transparent;
+  color: var(--ws-text);
+  font-size: 13px;
+  text-align: left;
+  cursor: pointer;
+}
+.ai-attach-menu button:hover, .ai-attach-menu button:focus-visible { background: var(--ws-accent-soft); }
+
+.ai-photo-tray { padding: 8px 16px 0; border-top: 1px solid var(--ws-border); }
+.ai-photo-note { margin: 0 0 6px; font-size: 12px; color: var(--ws-text-faint); }
+.ai-photo-list { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; gap: 8px; }
+.ai-photo-item {
+  display: flex;
+  align-items: flex-start;
+  gap: 8px;
+  padding: 8px;
+  border: 1px solid var(--ws-border);
+  border-radius: 8px;
+  background: var(--ws-surface);
+}
+.ai-photo-thumb {
+  width: 44px;
+  height: 44px;
+  flex-shrink: 0;
+  object-fit: cover;
+  border-radius: 6px;
+  background: var(--n-50);
+}
+.ai-photo-body { flex: 1; min-width: 0; display: flex; flex-direction: column; gap: 4px; }
+.ai-photo-title { margin: 0; font-size: 13px; font-weight: 600; color: var(--ws-text); overflow-wrap: anywhere; }
+.ai-photo-status { margin: 0; font-size: 12px; color: var(--ws-text-dim); display: flex; align-items: center; gap: 4px; }
+.ai-photo-topic { display: flex; flex-wrap: wrap; align-items: center; gap: 4px; }
+.ai-photo-topic-select { max-width: 100%; font-size: 12px; padding: 4px 6px; }
+.ai-photo-text summary { font-size: 12px; color: var(--ws-text-dim); cursor: pointer; }
+.ai-photo-text pre {
+  margin: 4px 0 0;
+  max-height: 160px;
+  overflow: auto;
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+  font: 12px/1.5 inherit;
+  color: var(--ws-text);
+}
+.ai-photo-remove { width: 28px; height: 28px; padding: 0; flex-shrink: 0; }
+
+.ai-paste-choice {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 6px;
+  padding: 8px 16px 0;
+  font-size: 13px;
+  color: var(--ws-text-dim);
+}
+
+.ai-bubble-photos { list-style: none; margin: 6px 0 0; padding: 0; display: flex; flex-direction: column; gap: 4px; }
+.ai-bubble-photo { display: flex; flex-wrap: wrap; align-items: center; gap: 4px; }
+.ai-photo-gone { font-size: 12px; color: var(--ws-text-faint); }
+
+.ai-import-status {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  margin: 0;
+  padding: 0 16px 12px;
+  font-size: 13px;
+  color: var(--ws-text-dim);
+}
+
+/* ===== 이미지에서 일정 가져오기 검토 ===== */
+
+.schedule-import-backdrop {
+  position: fixed;
+  inset: 0;
+  background: rgba(17, 24, 39, 0.35);
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  z-index: 60;
+  padding: 16px;
+}
+.schedule-import-modal {
+  display: flex;
+  flex-direction: column;
+  gap: 9px;
+  width: 100%;
+  max-width: 420px;
+  max-height: 82vh;
+  overflow-y: auto;
+  padding: 16px 18px 18px;
+  border-radius: 12px;
+  background: #fff;
+}
+.schedule-import-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+}
+.schedule-import-head h3 {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  margin: 0;
+  font-size: 15px;
+}
+.schedule-import-caption { margin: 0; font-size: 13px; color: var(--ws-text-faint); }
+.schedule-import-note { margin: 0; font-size: 13px; color: var(--ws-text-dim); }
+.schedule-import-codes {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  padding: 9px 10px;
+  border: 1px dashed var(--ws-border-strong);
+  border-radius: 8px;
+}
+
+/* 무엇이 저장될지 전부 보여준다. 휴무 칸도 숨기지 않는다 — 빠진 날이 있으면
+   사용자가 알아채야 한다. */
+.schedule-import-preview {
+  list-style: none;
+  display: flex;
+  flex-direction: column;
+  gap: 3px;
+  margin: 0;
+  padding: 9px 0 0;
+  border-top: 1px dashed var(--ws-border-strong);
+  font-size: 13.5px;
+}
+.schedule-import-preview li {
+  display: flex;
+  justify-content: space-between;
+  gap: 10px;
+}
+.schedule-import-preview li.is-off { color: var(--ws-text-faint); }
+.schedule-import-day { color: var(--ws-text-dim); }
+/* 휴무 칸은 체크가 없다. 체크 칸과 날짜 글자를 맞춘다(체크 16px + 간격 8px). */
+.schedule-import-day-off { padding-left: 24px; }
+.schedule-import-preview li { align-items: center; }
+
+/* 두 버튼에 시각적 우열을 주지 않는다. 가져오는 것과 나중에 하는 것 모두 정상 선택이다. */
+.schedule-import-actions {
+  display: flex;
+  justify-content: flex-end;
+  gap: 6px;
+  margin-top: 3px;
+}
+
+/* [수정]으로 펼치는 편집 영역. 화면을 옮기지 않고 카드 안에서 연다. */
+.ai-schedule-editor {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  margin-top: 9px;
+  padding-top: 9px;
+  border-top: 1px dashed var(--ws-border-strong);
+}
+.ai-schedule-editor input {
+  padding: 4px 7px;
+  border: 1px solid var(--ws-border-strong);
+  border-radius: 6px;
+  background: #fff;
+  font-size: 13.5px;
+  color: var(--ws-text);
+  min-width: 0;
+}
+.ai-schedule-days { display: inline-flex; gap: 3px; flex-wrap: wrap; }
+
+/* 열기(button)와 삭제(icon button)는 각각 독립된 조작이므로 행은 container다 —
+   button 안에 button을 중첩하지 않는다. */
+.ai-conv-row {
+  display: flex;
+  align-items: center;
+  gap: 2px;
+  border: 1px solid transparent;
+  border-radius: 8px;
+}
+
+.ai-conv-row:hover { background: var(--n-100); }
+.ai-conv-row:hover .ai-conv-item { color: var(--ws-text); }
+.ai-conv-row.is-active { background: var(--ws-accent-soft); border-color: var(--ws-accent); }
+.ai-conv-row.is-active .ai-conv-item { color: var(--ws-accent-text); }
+
+.ai-conv-item {
+  display: flex;
+  align-items: center;
+  gap: 7px;
+  flex: 1;
+  min-width: 0;
+  padding: 8px 4px 8px 10px;
+  border: none;
+  border-radius: 8px;
+  background: none;
+  font-size: 13.5px;
+  color: var(--ws-text-dim);
+  text-align: left;
+  cursor: pointer;
+}
+
+.ai-conv-item:focus-visible { outline: 2px solid var(--ws-accent); outline-offset: -2px; }
+
+.ai-conv-delete {
+  width: 26px;
+  height: 26px;
+  flex-shrink: 0;
+  margin-right: 4px;
+  color: var(--ws-text-faint);
+}
+
+.ai-conv-delete:hover { background: #fdeeec; color: var(--ws-danger); }
+.ai-conv-item-title { flex: 1; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.ai-conv-item-badge { padding: 1px 6px; border-radius: 5px; background: var(--ws-draft); color: #fff; font-size: 12.5px; font-weight: 700; }
+.ai-conv-item-time { font-size: 13px; color: var(--ws-text-faint); }
+
+.ai-panel-foot {
+  display: flex;
+  align-items: flex-end;
+  gap: 8px;
+  padding: 12px 16px 14px;
+  border-top: 1px solid var(--ws-border);
+}
+
+.ai-textarea {
+  flex: 1;
+  min-width: 0;
+  padding: 9px 11px;
+  border: 1px solid var(--ws-border-strong);
+  border-radius: 9px;
+  font-size: 14px;
+  font-family: inherit;
+  line-height: 1.5;
+  resize: none;
+  color: var(--ws-text);
+}
+
+.ai-textarea:focus { outline: 2px solid var(--ws-accent); outline-offset: -1px; border-color: var(--ws-accent); }
+.ai-textarea:disabled { background: var(--n-100); }
+
+.ai-send { width: 40px; height: 40px; padding: 0; flex-shrink: 0; }
+
+.ai-reopen {
+  position: fixed;
+  right: 16px;
+  bottom: 16px;
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  padding: 10px 14px;
+  border: none;
+  border-radius: 999px;
+  background: var(--ws-accent);
+  color: #fff;
+  font-size: 14px;
+  font-weight: 650;
+  cursor: pointer;
+  box-shadow: 0 4px 14px rgba(79, 70, 229, 0.3);
+}
+
+/* ===================== 재사용하는 학습 화면 보정 ===================== */
+
+.learning-map,
+.topic-detail { font-size: 14px; }
+
+/* ===== 기간 계획 ===== */
+
+.plan-create,
+.plan-view { display: flex; flex-direction: column; gap: 18px; }
+
+.plan-period { display: flex; flex-direction: column; gap: 8px; }
+.plan-period-label { font-size: 13px; color: var(--ws-text-dim); }
+.plan-period-presets { display: flex; flex-wrap: wrap; gap: 6px; }
+.plan-period-range { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; }
+.plan-period-range input { padding: 6px 8px; border: 1px solid var(--ws-border); border-radius: 8px; }
+.plan-period-days { font-size: 13px; color: var(--ws-text-dim); }
+
+.plan-intensity { border: 1px solid var(--ws-border); border-radius: 10px; padding: 10px 12px; }
+.plan-purpose { border: 1px solid var(--ws-border); border-radius: 10px; padding: 8px 12px; margin: 0; }
+.plan-purpose legend { font-size: 14px; font-weight: 600; padding: 0 4px; }
+.plan-purpose-options { display: flex; flex-wrap: wrap; gap: 6px; }
+.plan-intensity-summary { display: flex; align-items: center; justify-content: space-between; gap: 12px; }
+.plan-intensity-options { display: flex; flex-direction: column; gap: 6px; margin-top: 10px; }
+.plan-intensity-option { display: flex; align-items: center; gap: 8px; cursor: pointer; }
+.plan-intensity-name { min-width: 64px; }
+.plan-intensity-hint { font-size: 13px; color: var(--ws-text-dim); }
+
+.plan-instruction { display: flex; flex-direction: column; gap: 6px; }
+.plan-instruction input,
+.plan-title-field input { padding: 8px 10px; border: 1px solid var(--ws-border); border-radius: 8px; }
+.plan-title-field { display: flex; flex-direction: column; gap: 6px; }
+
+.plan-draft { display: flex; flex-direction: column; gap: 14px; }
+.plan-draft-head { display: flex; flex-direction: column; gap: 6px; }
+.plan-draft-period { font-size: 14px; color: var(--ws-text-dim); }
+/* AI가 기준선을 조정했을 때만 나타나는 줄. 경고가 아니라 설명이다. */
+.plan-draft-reason { font-size: 13px; color: var(--ws-text-dim); margin: 0; }
+
+.plan-gauge { display: flex; align-items: center; gap: 10px; flex-wrap: wrap; }
+.plan-gauge-label { font-size: 13px; color: var(--ws-text-dim); }
+.plan-gauge-bar {
+  flex: 1 1 160px; min-width: 120px; height: 8px; border-radius: 999px;
+  background: var(--ws-border); overflow: hidden;
+}
+.plan-gauge-fill { display: block; height: 100%; background: var(--ws-accent); }
+/* 목표를 넘어도 경고 문구를 두지 않는다 — 색만 바꾼다. */
+.plan-gauge-bar.is-over .plan-gauge-fill { background: #d97706; }
+.plan-gauge-value { font-size: 13px; font-variant-numeric: tabular-nums; }
+
+.plan-group { border: 1px solid var(--ws-border); border-radius: 10px; }
+.plan-group-head { display: flex; align-items: center; gap: 8px; padding: 8px 12px; }
+.plan-group-toggle {
+  display: flex; align-items: center; gap: 6px; flex: 1;
+  background: none; border: none; cursor: pointer; text-align: left; padding: 0;
+}
+.plan-group-title { font-weight: 600; }
+.plan-group-meta { font-size: 13px; color: var(--ws-text-dim); }
+.plan-group-items { list-style: none; margin: 0; padding: 0 12px 10px; display: flex; flex-direction: column; gap: 8px; }
+
+.plan-item { display: flex; flex-direction: column; gap: 2px; }
+.plan-item label { display: flex; align-items: center; gap: 8px; cursor: pointer; }
+.plan-item-title { flex: 1; }
+.plan-item-meta { font-size: 13px; color: var(--ws-text-dim); }
+.plan-item-reason { margin: 0 0 0 24px; font-size: 13px; color: var(--ws-text-dim); }
+
+.plan-draft-actions { display: flex; gap: 8px; justify-content: flex-end; }
+
+.plan-view-period, .plan-view-goal { margin: 2px 0; font-size: 14px; color: var(--ws-text-dim); }
+.plan-section { display: flex; flex-direction: column; gap: 8px; }
+.plan-section h2 { font-size: 15px; margin: 0; }
+.plan-item-list { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; gap: 6px; }
+.plan-item-list .plan-item { flex-direction: row; flex-wrap: wrap; align-items: baseline; gap: 8px; }
+/*
+ * 제목은 제 글자 폭에서 시작한다(flex-basis auto). 예전 flex: 1(시작 폭 0)은 할 일 줄과 한 줄에 들어갈 폭이면 제목을
+ * 남는 자리만큼만 줘서 몇 글자, 한 글자씩 세로로 쪼갰다(800px, AI 칸을 연 1280px — 2026-12-06 계획 지도 확인 때 봤다).
+ * 이제 둘이 제 폭으로 함께 안 들어가면 할 일 줄이 아래 줄로 내려간다. 넓으면 예전처럼 한 줄이다.
+ */
+.plan-item-list .plan-item .plan-item-title { flex: 1 1 auto; }
+/* 근거는 제목 줄을 밀지 않고 아래 줄 전체를 쓴다 — 한 줄에 끼우면 제목이 세로로 부서진다. */
+.plan-item-list .plan-item .plan-evidence { flex-basis: 100%; margin-left: 0; }
+.plan-place-result { border: 1px solid var(--ws-border); border-radius: 10px; padding: 10px 12px; }
+.plan-place-result p { margin: 0; }
+
+.plan-review-list { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; gap: 6px; }
+.plan-review-item { display: flex; gap: 8px; align-items: baseline; }
+.plan-review-summary { font-size: 15px; }
+
+/*
+ * 계획 지도 — 과목 × 날짜(PlanMap). 2026-12-06 시안 day-card-sandbox 3차에서 옮겼다.
+ * 색은 남색 하나(계획한 공부는 옅게, 한 것은 진하게)와 회색, 글자는 글자 색. 막대 옆에 시간을 글자로 함께 쓴다.
+ */
+.plan-map { padding: 16px 18px 14px; border: 1px solid var(--ws-border); border-radius: 14px; background: var(--ws-surface); }
+.plan-map-head { display: flex; align-items: baseline; justify-content: space-between; flex-wrap: wrap; gap: 4px 12px; margin-bottom: 8px; }
+.plan-map-total { margin: 0; font-size: 14px; color: var(--ws-text-dim); }
+.plan-map-total strong { font-size: 20px; font-weight: 700; color: var(--ws-text); letter-spacing: -0.01em; }
+.plan-map-done { margin: 0; font-size: 13px; color: var(--ws-text-dim); }
+/* 안쪽 여백을 두지 않는다 — 여백이 있으면 붙어 있는 과목 칸 왼쪽 틈으로 밀린 칸이 비친다. */
+.plan-map-scroll { overflow-x: auto; }
+.plan-map-grid { display: grid; min-width: 540px; }
+.plan-map-row { display: contents; }
+.plan-map-row > * { border-top: 1px solid var(--n-100); }
+.plan-map-row.is-head > * { border-top: 0; padding-bottom: 6px; }
+.plan-map-corner, .plan-map-sum-head { font-size: 12px; color: var(--ws-text-faint); align-self: end; }
+.plan-map-sum-head { text-align: right; }
+.plan-map-day {
+  display: flex; flex-direction: column; align-items: flex-start; gap: 1px; align-self: end; padding: 0 6px;
+  font-size: 12.5px; font-weight: 600; color: var(--ws-text); white-space: nowrap; font-variant-numeric: tabular-nums;
+}
+.plan-map-dow { display: inline-flex; align-items: center; gap: 4px; font-weight: 400; color: var(--ws-text-dim); }
+.plan-map-day.is-today { color: var(--mantine-color-brand-8); }
+.plan-map-today {
+  padding: 0 5px; border-radius: 999px; background: var(--ws-accent-soft); color: var(--ws-accent-text);
+  font-size: 10.5px; font-weight: 650;
+}
+.plan-map-subject { display: flex; flex-direction: column; justify-content: center; gap: 2px; padding: 8px 8px 8px 0; min-width: 0; }
+/* 옆으로 밀어도 과목 이름은 남는다. 오른쪽 선은 첫 칸의 왼쪽 선과 같은 자리라 밀기 전에는 겹쳐 하나로 보인다. */
+.plan-map-corner, .plan-map-subject { position: sticky; left: 0; z-index: 1; background: var(--ws-surface); }
+.plan-map-subject { box-shadow: 1px 0 0 var(--n-100); }
+/* 머리줄 높이 전체를 덮어야 밀린 날짜(두 줄)가 비치지 않는다. 글자는 아래에 붙인다. */
+.plan-map-corner { align-self: stretch; display: flex; align-items: flex-end; }
+.plan-map-name { font-size: 14px; font-weight: 650; color: var(--ws-text); overflow-wrap: anywhere; }
+.plan-map-meta { font-size: 12px; color: var(--ws-text-dim); }
+.plan-map-cell {
+  display: flex; flex-direction: column; justify-content: center; align-items: flex-start; gap: 3px; min-height: 52px;
+  padding: 6px; border-left: 1px solid var(--n-100); box-sizing: border-box; outline-offset: -2px; min-width: 0;
+}
+.plan-map-cell:focus-visible { outline: 2px solid var(--ws-accent); }
+.plan-map-hours { font-size: 12px; line-height: 1.2; color: var(--n-700); font-variant-numeric: tabular-nums; }
+.plan-map-bar {
+  display: block; height: 10px; min-width: 4px; max-width: 100%; border-radius: 2px 4px 4px 2px;
+  background: var(--mantine-color-brand-2); overflow: hidden;
+}
+.plan-map-bar-done { display: block; height: 100%; background: var(--mantine-color-brand-6); }
+.plan-map-sum {
+  display: flex; flex-direction: column; align-items: flex-end; justify-content: center; padding: 6px 0 6px 8px;
+  font-size: 13px; font-weight: 600; color: var(--ws-text); white-space: nowrap; font-variant-numeric: tabular-nums;
+}
+.plan-map-sum-count { font-size: 11.5px; font-weight: 400; color: var(--ws-text-faint); }
+.plan-map-legend {
+  display: flex; flex-wrap: wrap; gap: 4px 14px; list-style: none; margin: 10px 0 0; padding: 0;
+  font-size: 12px; color: var(--ws-text-dim);
+}
+.plan-map-legend li { display: inline-flex; align-items: center; gap: 6px; }
+.plan-map-key { display: inline-block; width: 14px; height: 10px; border-radius: 3px; }
+.plan-map-key.is-plan { background: var(--mantine-color-brand-2); }
+.plan-map-key.is-done { background: var(--mantine-color-brand-6); }
+.plan-map-tip { display: flex; flex-direction: column; gap: 2px; font-size: 12px; }
+
+/* 계획 만들기의 범위 안내. 조용히 좁히지 않고 사실과 해제 수단을 함께 보여준다. */
+.plan-scope {
+  display: flex; align-items: center; gap: 8px; flex-wrap: wrap;
+  margin: 0; font-size: 13px; color: var(--ws-text-dim);
+}
+
+/* ===================== 반복 일정 ===================== */
+/*
+ * 실행 조각과 형태로 구분한다. 반복 일정은 서버에 행이 없는 규칙이라 클릭할 상세도, 끌어
+ * 옮길 자리도 없다 — 색만 바꾸면 "왜 이건 안 눌리지"가 된다. 격자에서는 테두리를 실선 대신
+ * 왼쪽 굵은 띠 없이 두고 배경을 흐리게 해서, 앞에 있는 실제 일정이 더 또렷해 보이게 한다.
+ */
+
+.routine-head { display: flex; align-items: center; gap: 10px; }
+.routine-head .section-title { margin: 0; }
+
+.routine-list { list-style: none; margin: 8px 0 0; padding: 0; display: flex; flex-direction: column; gap: 2px; }
+
+.routine-row { padding: 7px 8px; border-radius: 8px; }
+.routine-row:hover { background: var(--n-100); }
+.routine-row.is-ended { opacity: 0.6; }
+
+.routine-row-main { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; }
+
+.routine-row-toggle {
+  display: inline-flex; align-items: center; justify-content: center;
+  width: 22px; height: 22px; padding: 0;
+  border: none; border-radius: 6px; background: none;
+  color: var(--ws-text-faint); cursor: pointer;
+}
+.routine-row-toggle:hover { background: var(--n-200); color: var(--ws-text); }
+.routine-row-toggle:focus-visible { outline: 2px solid var(--ws-accent); outline-offset: 1px; }
+
+.routine-row-title { font-size: 14.5px; font-weight: 600; color: var(--ws-text); }
+.routine-row-when { font-size: 13.5px; color: var(--ws-text-dim); margin-left: auto; }
+.routine-row-next-day { color: var(--ws-text-faint); }
+.routine-row-sub { margin: 2px 0 0 30px; font-size: 13px; color: var(--ws-text-faint); }
+.routine-row-warn { color: var(--ws-warn); font-weight: 600; }
+
+/* 추가·수정 폼 */
+.routine-form {
+  display: flex; flex-direction: column; gap: 8px;
+  margin: 8px 0 4px 30px; padding: 10px 12px;
+  border: 1px solid var(--ws-border); border-radius: 10px; background: var(--ws-surface);
+}
+.routine-list > .routine-row > .routine-form { margin-left: 30px; }
+.view-section > .routine-form { margin-left: 0; }
+
+.routine-form-row { display: flex; align-items: center; gap: 10px; flex-wrap: wrap; }
+.routine-form-label { font-size: 13px; color: var(--ws-text-dim); }
+.routine-form-tilde { color: var(--ws-text-faint); }
+.routine-form-note { flex: 1; }
+.routine-form-note input { flex: 1; min-width: 180px; }
+.routine-form-hint { margin: 0; font-size: 13px; color: var(--ws-text-faint); }
+.routine-form-actions { display: flex; gap: 8px; }
+
+.routine-day-toggles { display: inline-flex; gap: 4px; }
+.routine-day {
+  width: 30px; height: 30px; padding: 0;
+  border: 1px solid var(--ws-border-strong); border-radius: 8px;
+  background: #fff; color: var(--ws-text-dim);
+  font-size: 13.5px; font-weight: 600; cursor: pointer;
+}
+.routine-day:hover { border-color: var(--ws-text-faint); color: var(--ws-text); }
+.routine-day.is-on { background: var(--ws-accent); border-color: var(--ws-accent); color: #fff; }
+.routine-day:focus-visible { outline: 2px solid var(--ws-accent); outline-offset: 2px; }
+
+/* 예외 */
+.routine-exceptions { margin: 6px 0 4px 30px; display: flex; flex-direction: column; gap: 6px; align-items: flex-start; }
+.routine-exception-list { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; gap: 3px; width: 100%; }
+.routine-exception { display: flex; align-items: center; gap: 8px; font-size: 13.5px; color: var(--ws-text-dim); }
+.routine-exception-date { font-weight: 600; color: var(--ws-text); }
+.routine-exception-moved { color: var(--ws-text-dim); }
+.routine-exception-note { color: var(--ws-text-faint); }
+
+/* 주간 격자의 반복 일정 블록 */
+.grid-block.is-routine {
+  border: 1px solid var(--ws-border-strong);
+  border-left: 3px solid var(--ws-border-strong);
+  background: var(--n-100);
+  color: var(--ws-text-dim);
+  cursor: default;
+  z-index: 0;
+}
+.grid-block.is-routine:hover { filter: none; }
+
+/* 약속. 반복 일정과 같은 계열이지만 누를 수 있다 — 고칠 수 있는 행이 실제로 있다. */
+.grid-block.is-commitment {
+  border: 1px solid var(--ws-border-strong);
+  border-left: 3px solid var(--ws-warn);
+  background: var(--n-50);
+  color: var(--ws-text-dim);
+  z-index: 1;
+}
+.grid-block-badge {
+  margin-left: 4px; padding: 0 4px;
+  border-radius: 4px; background: var(--ws-warn-soft); color: var(--ws-warn);
+  font-size: 11px; font-weight: 700;
+}
+
+/* 수정이 기존 예외를 무효로 만들 때, 걸린 예외를 날짜와 사유까지 나열한다. */
+.routine-conflict-lead { margin: 0 0 4px; }
+.routine-conflict-list { margin: 0; padding-left: 18px; }
+.routine-conflict-list li { margin: 1px 0; }
+
+/* 초안 조회 실패. 분석 버튼 대신 이것이 나온다 — 실패를 "초안 없음"으로 보여주면
+   사용자가 누르고, 그게 중복 분석을 만드는 경로다. */
+.material-draft-error {
+  display: inline-flex; align-items: center; gap: 6px;
+  font-size: 13px; color: var(--ws-danger);
+}
+
+/* 원본 열기 실패. 버튼 옆에 그대로 붙는다 — 어느 자료가 안 열렸는지가 자리로 드러난다. */
+.material-file-error {
+  font-size: 12px; color: var(--ws-danger);
+}
+
+/* 구조 분석 검토 폼. 기본은 접힘이고, 접힌 상태에서도 항목 수와 적용/폐기는 헤더에 남는다. */
+.material-review-head {
+  display: flex; align-items: center; gap: 10px; flex-wrap: wrap;
+  margin-bottom: 6px;
+}
+.material-review-toggle {
+  display: inline-flex; align-items: center; gap: 6px;
+  padding: 4px 6px; border: none; border-radius: 7px; background: none;
+  color: var(--ws-text); cursor: pointer; text-align: left;
+}
+.material-review-toggle:hover { background: var(--n-100); }
+.material-review-toggle:focus-visible { outline: 2px solid var(--ws-accent); outline-offset: 1px; }
+.material-review-head-title { font-size: 14.5px; font-weight: 600; }
+.material-review-head-count { font-size: 13px; color: var(--ws-text-faint); }
+.material-review-head-actions { display: flex; gap: 6px; margin-left: auto; }
+
+/*
+ * 펼쳐도 페이지를 통째로 밀지 않는다. 학습 내용이 40개면 그 자체로 한 화면을 넘기는데,
+ * 그러면 프로젝트의 다른 것들이 전부 아래로 사라진다.
+ */
+.material-review-body { max-height: 420px; overflow-y: auto; padding-right: 4px; }
+
+/* ===== plan draft review (shared by plan tab and AI panel period plans) ===== */
+.plan-summary { display: flex; flex-direction: column; gap: 2px; margin: 4px 0; }
+.plan-summary-line { margin: 0; font-size: 13px; color: var(--ws-text); }
+
+/* 분량 3층(VolumeFactCard). 경고가 아니라 사실이라 경고색 면을 쓰지 않는다 — 테두리와 본문색으로만. */
+.volume-fact { margin: 6px 0 4px 26px; padding: 10px 12px; border: 1px solid var(--ws-border-strong); border-radius: 8px; background: var(--ws-surface); display: flex; flex-direction: column; gap: 6px; }
+.volume-fact-layer { margin: 0; font-size: 13.5px; line-height: 1.6; color: var(--ws-text); }
+.volume-fact-label { display: block; font-size: 12.5px; font-weight: 650; color: var(--ws-text-faint); }
+.volume-fact-weeks { margin: 0; font-size: 12.5px; color: var(--ws-text-faint); font-variant-numeric: tabular-nums; }
+.volume-fact-actions { display: flex; flex-wrap: wrap; gap: 6px; }
+.volume-fact-perspective { margin: 0; padding-top: 8px; border-top: 1px dashed var(--ws-border-strong); font-size: 13.5px; line-height: 1.6; color: var(--ws-text-dim); }
+
+/* 비어 있는 시간 막대(FreeTimeBars). 막대 = 그날 비어 있는 시간, 채운 부분 = 이번 초안 */
+.free-bars { margin: 10px 0 4px; padding: 10px 0 12px; border-bottom: 1px solid var(--ws-border); }
+.free-bars-head { display: flex; flex-wrap: wrap; align-items: baseline; gap: 4px 10px; margin: 0 0 6px; }
+.free-bars-title { font-size: 13px; font-weight: 650; color: var(--ws-text-dim); }
+.free-bars-sum { font-size: 13px; color: var(--ws-text-faint); }
+.free-bar-row { display: grid; grid-template-columns: 70px minmax(0, 1fr) 132px; gap: 10px; align-items: center; margin: 5px 0; font-size: 13px; color: var(--ws-text-dim); }
+.free-bar { position: relative; display: block; height: 12px; border-radius: 4px; background: var(--ws-ok-soft); border: 1px solid #b8e0c8; overflow: hidden; }
+.free-bar-used { position: absolute; inset: 0 auto 0 0; background: var(--ws-accent); }
+.free-bar-num { font-variant-numeric: tabular-nums; text-align: right; }
+@media (max-width: 520px) {
+  .free-bar-row { grid-template-columns: 56px minmax(0, 1fr) 104px; gap: 6px; font-size: 12.5px; }
+}
+.plan-summary-low { color: var(--ws-text-dim); }
+.plan-item-time { margin: 2px 0 0 24px; font-size: 12px; color: var(--ws-text-dim); display: flex; align-items: center; gap: 4px; }
+.plan-item-time.is-unplaced { color: var(--ws-warn, #b45309); }
+.plan-item-time.is-later { font-style: italic; }
+.plan-draft-empty { display: flex; flex-direction: column; gap: 6px; }
+.ai-quick-replies { display: flex; flex-wrap: wrap; gap: 6px; }
+.ai-offer { display: flex; flex-direction: column; gap: 4px; align-items: flex-start; }
+.plan-summary-capped { color: var(--ws-text-dim); }
+
+/* ===== 생성 시 참고한 정보 / 항목별 근거 =====
+ *
+ * 근거는 계획을 읽는 데 필요한 것이 아니라 의심이 들 때 여는 것이다. 그래서 접힌 상태의
+ * 무게를 조각 목록보다 가볍게 두고, 펼친 뒤에는 본문을 읽을 수 있는 크기로 키운다.
+ *
+ * 펼쳐도 페이지를 통째로 밀지 않는다 — 출처가 수십 줄인 회차가 정상이고, 그때 아래
+ * 조각 목록이 화면 밖으로 사라지면 "무엇을 확정하는 중이었는지"를 잃는다.
+ */
+.plan-provenance { margin: 6px 0; }
+.plan-provenance-body {
+  max-height: 360px;
+  overflow-y: auto;
+  padding: 6px 4px 6px 20px;
+  font-size: 14px;
+  color: var(--ws-text);
+}
+.plan-provenance-note { margin: 0 0 4px; font-size: 13px; color: var(--ws-text-dim); }
+.plan-provenance-group { margin-top: 10px; }
+.plan-provenance-group h4 { margin: 0 0 4px; font-size: 13px; color: var(--ws-text-dim); font-weight: 600; }
+.plan-provenance-group ul { margin: 0; padding-left: 16px; display: flex; flex-direction: column; gap: 6px; }
+/* 버튼이 줄 전체를 차지하면 원본 값보다 링크가 무거워 보인다. */
+.plan-provenance-source { display: flex; flex-direction: column; align-items: flex-start; gap: 2px; }
+.plan-provenance-source-value { font-size: 14px; color: var(--ws-text); }
+.plan-provenance-source-nolink { color: var(--ws-text-faint); }
+.plan-provenance-calc { display: flex; flex-direction: column; align-items: flex-start; gap: 2px; }
+.plan-provenance-calc-name { font-size: 13px; font-weight: 600; }
+.plan-provenance-calc-result { font-size: 14px; }
+
+.plan-evidence { margin: 4px 0 0 24px; }
+.plan-evidence-toggle { display: inline-flex; align-items: center; gap: 4px; }
+.plan-evidence-flag {
+  margin-left: 4px;
+  padding: 0 5px;
+  border: 1px solid var(--ws-border-strong);
+  border-radius: 8px;
+  font-size: 11px;
+  color: var(--ws-text-dim);
+}
+/*
+ * 기본 화면은 스크롤하지 않는다. 학습 범위 · 참고 자료 · AI의 제안 세 묶음이 한눈에 들어와야
+ * 하고, 긴 기록(개별 인용 줄·회차 전체)은 아래 상세 영역 하나에만 스크롤을 둔다.
+ * 본문 14px 이상. 줄이는 수단은 글자 축소가 아니라 반복 제거다.
+ */
+.plan-evidence-body {
+  padding: 6px 4px 6px 16px;
+  font-size: 14px;
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+}
+.plan-evidence-body h5 { margin: 0 0 2px; font-size: 13px; color: var(--ws-text-dim); font-weight: 600; }
+.plan-evidence-body ul { margin: 0; padding-left: 16px; display: flex; flex-direction: column; gap: 4px; }
+.plan-evidence-section { display: flex; flex-direction: column; gap: 2px; }
+.plan-evidence-line { margin: 0; font-size: 14px; display: flex; flex-wrap: wrap; align-items: center; gap: 4px 8px; }
+.plan-evidence-scope { list-style: none; padding-left: 0 !important; }
+.plan-evidence-scope li { font-size: 14px; overflow-wrap: anywhere; }
+.plan-evidence-children { color: var(--ws-text-dim); }
+.plan-evidence-materials { list-style: none; padding-left: 0 !important; }
+.plan-evidence-material {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 4px 10px;
+  font-size: 14px;
+}
+/* 파일명은 자르지 않고 줄바꿈한다 — 긴 한글·영문 이름도 전체가 보인다. */
+.plan-evidence-material-name { overflow-wrap: anywhere; min-width: 0; }
+.plan-evidence-material-note { flex-basis: 100%; font-size: 13px; color: var(--ws-warn, #b45309); }
+.plan-evidence-stale { margin: 0; font-size: 13px; color: var(--ws-warn, #b45309); }
+.plan-evidence-dropped { margin: 0; font-size: 13px; color: var(--ws-warn, #b45309); }
+.plan-evidence-reason { margin: 0; font-size: 14px; }
+.plan-evidence-detail-toggle { align-self: flex-start; display: inline-flex; align-items: center; gap: 4px; }
+.plan-evidence-detail {
+  max-height: 360px;
+  overflow-y: auto;
+  padding: 4px 4px 4px 12px;
+  border-left: 2px solid var(--ws-border-strong);
+}
+.plan-evidence-detail-body h5 { margin: 8px 0 2px; }
+.plan-evidence-pending { margin: 4px 0 0 24px; font-size: 13px; }
+.plan-evidence-loaded { padding-left: 16px; }
+
+
+/* ===== 자료 자동 분석 상태 ===== */
+.analysis-status { display: inline-flex; align-items: center; gap: 6px; }
+.analysis-status-detail { font-size: 13px; color: var(--ws-text-faint); }
+.analysis-overview {
+  display: flex; align-items: center; justify-content: space-between; gap: 10px; flex-wrap: wrap;
+  padding: 8px 12px; margin: 0 0 12px;
+  border: 1px solid var(--ws-border); border-radius: 9px; background: var(--ws-surface);
+  font-size: 14px;
+}
+.analysis-overview-text { display: inline-flex; align-items: center; gap: 6px; flex-wrap: wrap; }
+.material-section-item { align-items: flex-start; }
+.material-section-locator { font-size: 13px; color: var(--ws-text-dim); min-width: 72px; }
+.material-section-roles { display: inline-flex; gap: 4px; }
+.material-section-task { flex-basis: 100%; font-size: 13.5px; color: var(--ws-text-dim); }
+.material-section-excerpt { flex-basis: 100%; margin: 4px 0 0; padding-left: 10px; border-left: 2px solid var(--ws-border-strong);
+  font-size: 13.5px; color: var(--ws-text-dim); }
+
+/* ===== 과제 ===== */
+.assignment-section .section-title { display: flex; align-items: center; gap: 6px; }
+.assignment-questions { margin-bottom: 10px; }
+.assignment-questions-title { font-weight: 600; margin-right: 6px; }
+.assignment-question {
+  margin: 6px 0; padding: 10px 12px;
+  border: 1px dashed var(--ws-border-strong); border-radius: 9px; background: var(--ws-surface);
+  font-size: 14px;
+}
+.assignment-question-lead { margin: 0 0 2px; font-size: 13px; color: var(--ws-text-dim); }
+.assignment-question-title { margin: 0 0 4px; font-weight: 600; }
+.assignment-quote { margin: 4px 0 6px; padding-left: 10px; border-left: 2px solid var(--ws-border-strong);
+  color: var(--ws-text-dim); font-size: 13.5px; }
+.assignment-question-actions { display: flex; flex-wrap: wrap; gap: 6px; align-items: center; }
+.assignment-source { margin-top: 6px; padding: 6px 8px; background: var(--n-50); border-radius: 7px; font-size: 13.5px;
+  display: flex; flex-wrap: wrap; gap: 6px; align-items: center; }
+.assignment-due-block { margin-top: 8px; }
+.assignment-due-line { margin: 4px 0 0; display: flex; flex-wrap: wrap; align-items: center; gap: 6px; font-size: 14px; }
+.assignment-estimates { margin: 4px 0; padding-left: 16px; display: flex; flex-direction: column; gap: 4px; font-size: 13.5px; }
+.assignment-estimates li { display: flex; flex-wrap: wrap; gap: 6px; align-items: center; }
+.assignment-list { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; gap: 6px; }
+.assignment-row {
+  display: flex; align-items: center; gap: 10px; flex-wrap: wrap;
+  padding: 8px 12px; border: 1px solid var(--ws-border); border-radius: 9px; background: var(--ws-surface); font-size: 14px;
+}
+.assignment-row.is-done .assignment-row-title { color: var(--ws-text-faint); text-decoration: line-through; }
+.assignment-row.is-overdue { border-color: #f0d9b5; }
+.assignment-row-main { display: inline-flex; align-items: center; gap: 8px; cursor: pointer; }
+.assignment-row-main input[type="checkbox"] { width: 16px; height: 16px; }
+.assignment-row-title { font-weight: 600; }
+.assignment-row-due { font-size: 13.5px; color: var(--ws-text-dim); }
+.assignment-row-due.is-overdue { color: var(--ws-warn); }
+.assignment-row-actions { margin-left: auto; display: inline-flex; gap: 6px; flex-wrap: wrap; align-items: center; }
+.assignment-later { display: flex; flex-wrap: wrap; gap: 6px; align-items: center; margin: 8px 0; }
+.assignment-done { margin-top: 8px; }
+
+/* ===== 자료 정리 변경안 ===== */
+.change-proposal {
+  margin: 6px 0; padding: 8px 12px;
+  border: 1px dashed var(--ws-draft); border-radius: 9px; background: var(--ws-draft-soft); font-size: 14px;
+}
+.change-proposal-head { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; }
+.change-proposal-head .collapse-head { flex: 1 1 auto; min-width: 0; }
+.change-proposal-title { font-weight: 600; margin-right: 6px; overflow-wrap: anywhere; }
+.change-proposal-summary { color: var(--ws-text-dim); }
+.change-proposal-actions { display: inline-flex; gap: 6px; margin-left: auto; }
+.change-proposal-stale { margin: 6px 0 0; color: var(--ws-warn); font-size: 13.5px; display: flex; gap: 6px; align-items: center; flex-wrap: wrap; }
+.change-proposal-structural { margin: 6px 0 0; padding-left: 18px; display: flex; flex-direction: column; gap: 4px; }
+.change-proposal-ops { list-style: none; margin: 8px 0 0; padding: 0; display: flex; flex-direction: column; gap: 6px;
+  max-height: 360px; overflow-y: auto; }
+.change-proposal-op label { display: flex; align-items: flex-start; gap: 6px; cursor: pointer; }
+.change-proposal-op.is-structural { padding: 4px 6px; border-left: 2px solid var(--ws-warn); }
+.change-proposal-op-text { overflow-wrap: anywhere; }
+.change-proposal-title-input { margin: 4px 0 0 22px; width: min(420px, 100%); font-size: 14px; }
+
+/* 초안 위 한 줄 안내 + 되돌리기(「이미 알아요」·「이번만 빼기」). 검토 컴포넌트 밖에서도 같은 모양. */
+.plan-toast { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; margin: 8px 0 0; padding: 6px 10px;
+  border: 1px solid var(--ws-border); border-radius: 8px; background: var(--ws-surface); font-size: 13.5px; }
+.plan-toast-warn { border-color: var(--ws-warn); background: var(--ws-warn-soft); }
+.plan-requested-materials { display: flex; flex-wrap: wrap; align-items: center; gap: 6px; }
+.plan-requested-materials .chip { display: inline-flex; align-items: center; gap: 4px; }
+
+/* ===== AI가 고른 자료 ===== */
+.plan-generation-line { margin: 4px 0 0; }
+.plan-strategy-list { display: flex; flex-direction: column; gap: 4px; }
+.plan-strategy-list ul { margin: 0; padding: 0 0 0 18px; display: flex; flex-direction: column; gap: 4px; }
+.plan-strategy-list li { display: flex; flex-direction: column; gap: 1px; overflow-wrap: anywhere; }
+.plan-strategy-course-reason { font-size: 12.5px; color: var(--ws-text-faint); }
+.plan-strategy-uncertain { padding: 6px 10px; border: 1px dashed var(--ws-border); border-radius: 8px; }
+.plan-strategy-uncertain li { flex-direction: row; gap: 4px; }
+.plan-strategy-question { font-weight: 600; }
+.plan-group-adjustments .plan-group-head { cursor: default; }
+.plan-material-selection { margin: 8px 0 0; font-size: 13.5px; }
+.plan-material-selection-head { display: inline-flex; align-items: center; gap: 4px; padding: 2px 0; background: none;
+  border: 0; color: inherit; font: inherit; cursor: pointer; }
+.plan-material-selection-warn { margin: 4px 0 0; color: var(--ws-warn); }
+.plan-material-selection-ask { display: flex; flex-wrap: wrap; align-items: center; gap: 6px; margin: 6px 0 0; }
+.plan-material-selection-list { list-style: none; margin: 6px 0 0; padding: 0 0 0 18px; display: flex; flex-direction: column; gap: 6px; }
+.plan-material-selection-list li { display: flex; flex-direction: column; gap: 1px; overflow-wrap: anywhere; }
+.plan-material-selection-list.is-dim { color: var(--ws-text-faint); }
+.plan-material-selection-title { font-weight: 600; }
+.plan-material-selection-meta, .plan-material-selection-reason { font-size: 12.5px; color: var(--ws-text-faint); }
+
+/* ===== 계획 항목 「자세히」 ===== */
+.plan-detail-level { display: flex; align-items: center; gap: 6px; margin: 6px 0 0; font-size: 13.5px; }
+.plan-pending-materials { margin: 4px 0 0; }
+.plan-item-actions { display: inline-flex; flex-wrap: wrap; gap: 6px; margin: 4px 0 0 24px; }
+.plan-item-detail { margin: 6px 0 0 24px; font-size: 14px; }
+.plan-item-detail-stale { margin: 0 0 4px; font-size: 13px; color: var(--ws-warn); }
+.plan-item-steps { margin: 0; padding-left: 20px; display: flex; flex-direction: column; gap: 4px; }
+.plan-item-step-refs { display: inline-flex; flex-wrap: wrap; gap: 4px; margin-left: 6px; }
+.plan-item-step-ref { font-size: 12.5px; color: var(--ws-text-faint); border: 1px solid var(--ws-border); border-radius: 6px; padding: 0 5px; }
+.plan-item-detail-user { margin: 6px 0 0; display: flex; flex-wrap: wrap; align-items: center; gap: 6px; }
+.plan-item-detail-user label { display: flex; flex-direction: column; gap: 4px; width: min(520px, 100%); }
+.plan-item-detail-user textarea { font: inherit; font-size: 14px; padding: 6px 8px; border: 1px solid var(--ws-border); border-radius: 6px; resize: vertical; }
+.plan-item-detail-stale { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; }
+.plan-item-detail-sources { margin: 6px 0 0; display: flex; flex-wrap: wrap; gap: 6px; }
+
+/* ===== 토픽 상세: 연결된 구간 ===== */
+.topic-detail-linked-list { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; gap: 4px; font-size: 14px; }
+.topic-detail-review-note { margin: 4px 0; padding: 6px 8px; border-radius: 7px; background: var(--ws-warn-soft); color: var(--ws-warn); font-size: 13.5px; }
+.today-assignments .assignment-row { padding: 6px 10px; }
+
+/* ===================== 좁은 화면의 셸 ===================== */
+
+/*
+ * 이 셸은 원래 넓은 화면 하나만 가정했다(탐색 208px + 본문 + AI 348px). 좁아지면 본문이 남는 폭이 없어진다.
+ *
+ * - 1100px 미만: AI 칸을 격자에서 빼고, 열면 오른쪽에서 본문 위로 덮는 칸이 된다. 본문은 남은 폭을 다 쓴다.
+ * - 700px 미만: 탐색은 아래 탭 바가 되고, 본문은 화면 폭 전체, AI는 열면 화면 전체를 쓰는 보기다.
+ *   높이는 100dvh로 잡는다 — 100vh는 모바일 브라우저의 주소창 높이만큼 아래가 잘린다.
+ *   입력창은 고정 오버레이가 아니라 세로 flex의 맨 아래 칸이다. 키보드가 올라오면 탭 바를 치워 그만큼 자리를 낸다.
+ * - 아이폰의 홈 막대 영역(env(safe-area-inset-bottom))만큼 탭 바와 입력 칸 아래를 띄운다.
+ *
+ * 상담 작업 공간(.is-consult)의 배치는 consult.css가 맡는다.
+ */
+
+@supports (height: 100dvh) {
+  .shell,
+  .workspace,
+  .ai-panel { height: 100dvh; }
+}
+
+@media (max-width: 1099px) {
+  .shell,
+  .shell.ai-collapsed { grid-template-columns: var(--nav-w) minmax(0, 1fr); }
+
+  .shell.ai-open > .ai-panel {
+    position: fixed;
+    top: 0;
+    right: 0;
+    bottom: 0;
+    width: min(400px, 100vw);
+    z-index: 300;
+    box-shadow: -8px 0 28px rgba(17, 24, 39, 0.14);
+  }
+}
+
+@media (max-width: 699px) {
+  .shell,
+  .shell.ai-collapsed {
+    display: flex;
+    flex-direction: column;
+  }
+
+  .shell > .workspace { order: 1; flex: 1 1 auto; min-height: 0; height: auto; }
+  .workspace-scroll { padding: 14px 16px 20px; }
+  .apply-bar { padding: 10px 16px; }
+
+  /* 탐색 → 아래 탭 바. 로고·프로젝트 바로가기·이름은 접고, 여섯 탭과 로그아웃만 남긴다. */
+  .shell > .nav {
+    order: 3;
+    flex: 0 0 auto;
+    flex-direction: row;
+    align-items: stretch;
+    gap: 0;
+    padding: 4px 4px calc(4px + env(safe-area-inset-bottom));
+    border-right: none;
+    border-top: 1px solid var(--ws-border);
+    overflow: visible;
+  }
+  /* "AI가 이해한 내 상황"은 좁은 화면에서 AI 패널 머리의 버튼으로 연다 — 탭 바에 여덟 칸은 들어가지 않는다. */
+  .nav-logo,
+  .nav-projects,
+  .nav-memory,
+  .nav-user { display: none; }
+  .nav-menu { flex: 1 1 auto; flex-direction: row; gap: 0; min-width: 0; }
+  .nav-foot { margin: 0; padding: 0; border: none; flex: 0 0 auto; display: flex; }
+  .shell > .nav .nav-item {
+    flex: 1 1 0;
+    min-width: 0;
+    min-height: 48px;
+    flex-direction: column;
+    justify-content: center;
+    gap: 2px;
+    padding: 5px 2px;
+    font-size: 12px;
+    text-align: center;
+  }
+  .nav-foot .nav-item { flex: 0 0 auto; padding: 5px 8px; }
+
+  /* 글을 쓰는 동안에는 탭 바를 치운다 — 키보드 위에 입력창·빠른 답·경고가 남을 자리를 낸다. */
+  .shell:has(.ai-textarea:focus) > .nav { display: none; }
+
+  /* AI는 열면 화면 전체를 쓴다. 세로 flex라 입력 칸은 늘 맨 아래 칸이고, 덮어 가리는 것이 없다. */
+  .shell.ai-open > .ai-panel {
+    position: fixed;
+    inset: 0;
+    width: auto;
+    height: 100vh;
+    height: 100dvh;
+    border-left: none;
+    box-shadow: none;
+  }
+  .shell.ai-open > .ai-panel .ai-panel-foot,
+  .shell:has(.ai-textarea:focus) .ai-panel-foot { padding-bottom: calc(12px + env(safe-area-inset-bottom)); }
+
+  .ai-reopen { bottom: calc(68px + env(safe-area-inset-bottom)); }
+  .undo-toast { bottom: calc(76px + env(safe-area-inset-bottom)); }
+}
+
+/* ===== 초안 검토: 한 줄 항목 · 하단 확정 바 ===== */
+.plan-item-row { display: flex; align-items: center; gap: 8px; }
+.plan-item-toggle {
+  flex: 1; min-width: 0; display: flex; align-items: center; gap: 8px;
+  background: none; border: none; padding: 6px 0; cursor: pointer; text-align: left; font: inherit; color: inherit;
+}
+.plan-item-toggle:hover .plan-item-title { text-decoration: underline; }
+.plan-item-toggle .plan-item-title { flex: 1; min-width: 0; }
+.plan-item-toggle svg { flex: none; color: var(--ws-text-dim); }
+.plan-item-brief {
+  flex: none; display: inline-flex; align-items: center; gap: 4px;
+  font-size: 13px; color: var(--ws-text-dim); font-variant-numeric: tabular-nums; white-space: nowrap;
+}
+.plan-item-brief.is-unplaced { color: var(--ws-warn, #b45309); }
+.plan-item-must { flex: none; }
+.plan-item-body { display: flex; flex-direction: column; gap: 2px; padding-bottom: 8px; }
+.plan-item.is-open { border-bottom: 1px solid var(--ws-border); }
+/* 펼친 줄 안의 라벨(완료 기준·꼭 하는 이유·마감)은 내용과 띄우고 흐리게 — 라벨과 내용이 붙어 읽히지 않게. */
+.plan-item-body .plan-item-done { margin: 2px 0 0 24px; font-size: 14px; }
+.plan-item-body .plan-item-done-label { margin-right: 6px; color: var(--ws-text-dim); }
+.plan-item-body .plan-item-tag { margin-left: 6px; }
+.plan-item-remove { margin: 4px 0 0 24px; display: flex; flex-direction: column; gap: 4px; font-size: 13px; }
+.plan-item-remove p { margin: 0; display: flex; flex-wrap: wrap; align-items: center; gap: 8px; }
+
+.plan-confirm-bar {
+  position: sticky; bottom: 0; z-index: 2; align-items: center;
+  padding: 10px 0; border-top: 1px solid var(--ws-border); background: var(--ws-bg);
+  /* 스크롤 영역의 아래 여백으로 목록이 비쳐 보이지 않게, 바의 배경을 여백만큼 아래로 늘린다. */
+  box-shadow: 0 32px 0 0 var(--ws-bg);
+}
+.plan-confirm-total { margin-right: auto; font-size: 14px; font-variant-numeric: tabular-nums; }
+.plan-more { position: relative; display: inline-flex; }
+.plan-more-menu {
+  position: absolute; right: 0; bottom: calc(100% + 6px); z-index: 3;
+  display: flex; flex-direction: column; align-items: stretch; gap: 2px; padding: 6px; white-space: nowrap;
+  border: 1px solid var(--ws-border); border-radius: 8px; background: var(--ws-surface);
+}
+@media (max-width: 520px) {
+  .plan-item-toggle { flex-wrap: wrap; }
+  .plan-item-toggle .plan-item-title { flex-basis: 100%; }
+}
+/*
+ * (2026-11-29) 일정 탭 「자세히 검토」 서랍(480px)에서는 창이 넓어 위 미디어 규칙이 걸리지 않았다. 그런데 시각 줄(.plan-item-brief)이
+ * "센서활용프로그래밍 · 13주차 자료 훑기 끝나고 20분 뒤 · 11/29 일 16:00~17:00"처럼 길어지고 줄바꿈도 줄어들지도 않아, 제목이 한 글자
+ * 폭으로 눌려 세로로 쪼개지고 서랍이 옆으로 밀렸다. 창이 아니라 검토 화면의 폭을 보고, 좁으면 제목을 한 줄 전체로, 시각 줄은 그 아래에서
+ * 줄바꿈되게 한다. 넓은 화면에서도 시각 줄이 폭을 넘으면 줄바꿈된다(줄어들 수 있게).
+ */
+.plan-draft { container-type: inline-size; }
+.plan-item-brief { flex-shrink: 1; min-width: 0; flex-wrap: wrap; white-space: normal; }
+@container (max-width: 760px) {
+  .plan-item-toggle { flex-wrap: wrap; row-gap: 0; }
+  .plan-item-toggle .plan-item-title { flex-basis: calc(100% - 60px); }
+  .plan-item-toggle .plan-item-brief { flex-basis: 100%; order: 3; }
+}
+
+/* ===== 초안 검토: 요약 카드 · 「왜 이렇게 짰나요?」 ===== */
+.plan-title-inline { display: flex; align-items: center; gap: 6px; color: var(--ws-text-dim); }
+.plan-title-inline input {
+  flex: 1; min-width: 0; margin-left: -7px; padding: 4px 6px; font: inherit; font-size: 18px; font-weight: 600;
+  color: var(--ws-text); background: transparent; border: 1px solid transparent; border-radius: 8px;
+}
+.plan-title-inline input:hover { border-color: var(--ws-border); }
+.plan-title-inline input:focus { border-color: var(--ws-border-strong); background: var(--ws-surface); outline: none; }
+.plan-overview-missing-line { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; }
+.plan-why-alert { display: flex; flex-wrap: wrap; align-items: center; gap: 4px 8px; }
+.plan-why-body { display: flex; flex-direction: column; gap: 12px; padding: 0 12px 12px; }
+.plan-why .plan-group-meta { white-space: nowrap; }
+
+/* ===== 계획 만들기: 강도·목적·덧붙일 말을 「옵션」 한 줄로 ===== */
+.plan-options { border: 1px solid var(--ws-border); border-radius: 10px; }
+.plan-options-toggle {
+  width: 100%; display: flex; align-items: center; gap: 8px; padding: 10px 12px;
+  background: none; border: none; cursor: pointer; text-align: left; font: inherit; color: inherit;
+}
+.plan-options-title { font-weight: 600; }
+.plan-options-summary { font-size: 13px; color: var(--ws-text-dim); }
+.plan-options-body { display: flex; flex-direction: column; gap: 12px; padding: 0 12px 12px; }
+.plan-options-body .plan-intensity { margin: 0; }
+.plan-options-body .plan-intensity legend { font-size: 14px; font-weight: 600; padding: 0 4px; }
+.plan-options-body .plan-intensity-summary { margin: 0; font-size: 13px; color: var(--ws-text-dim); }
+
+/* 서버가 알린 의도 경고(앞선 발언 누락·범위 미확인·일부 기간 합의). 요약 카드 아래에 한 줄씩. */
+.plan-intent-warnings { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; gap: 6px; }
+
+/* 제안 카드의 전제 — 버튼을 누르면 이번 계획에 한해 받아들이는 AI의 정리. */
+.ai-offer-premises {
+  align-self: stretch; padding: 8px 10px; border: 1px solid var(--ws-border); border-radius: 8px;
+  display: flex; flex-direction: column; gap: 4px;
+}
+.ai-offer-premises ul { margin: 0; padding-left: 18px; font-size: 14px; }
+.ai-offer-premises .ai-hint { margin: 0; }
+
+/* ===== 일정 탭: 다시 배치할 일정 고르기(재계획 범위 선택) ===== */
+
+/* 끌어서 고르기 — 빈 곳에서 끌면 사각형이 생기고 걸친 일정이 골라진다. */
+.week-grid-body { user-select: none; }
+.grid-band {
+  position: absolute; z-index: 5; pointer-events: none;
+  border: 1px solid var(--ws-accent); background: color-mix(in srgb, var(--ws-accent) 14%, transparent);
+  border-radius: 2px;
+}
+/* 고른 것은 꽉 찬 색. 사각형에 걸려 있는 동안은 테두리만 굵게. */
+.grid-block.is-picked { background: var(--ws-accent); border-color: var(--ws-accent); color: #fff; }
+.grid-block.is-picked .grid-block-badge { background: rgba(255, 255, 255, 0.22); color: #fff; }
+.grid-block.is-band-hit:not(.is-picked) { box-shadow: inset 0 0 0 2px var(--ws-accent); }
+.allday-chip.is-picked { background: var(--ws-accent); border-color: var(--ws-accent); color: #fff; }
+.allday-chip.is-overdue { border-style: dashed; }
+
+/* 기간 끝 — 고른 것이 있는 동안 날짜 머리가 눌린다. */
+button.week-grid-day {
+  font: inherit; border-top: 0; border-right: 0; border-bottom: 0; background: none; cursor: pointer; position: relative;
+}
+button.week-grid-day:hover { background: var(--ws-accent-soft); }
+.week-grid-day.in-range { background: color-mix(in srgb, var(--ws-accent) 9%, transparent); color: var(--ws-accent-text); }
+.week-grid-day.is-range-end { box-shadow: inset -3px 0 0 var(--ws-accent); font-weight: 700; }
+.week-grid-range-flag {
+  display: inline-block; margin-top: 2px; padding: 0 6px; border-radius: 999px;
+  background: var(--ws-accent); color: #fff; font-size: 11.5px; font-weight: 600;
+}
+.week-grid-col.in-range { background: color-mix(in srgb, var(--ws-accent) 4%, transparent); }
+.week-grid-col.is-range-end { box-shadow: inset -3px 0 0 var(--ws-accent); }
+
+/* 막대가 서는 동안 격자를 그만큼 줄인다 — 막대와 격자가 한 화면에 같이 보여야 끝 날짜를 보며 정할 수 있다. */
+.view.is-picking .week-grid-body { max-height: calc(100vh - 330px - 236px); min-height: 220px; }
+.view.is-picking .week-grid-wrap { margin-bottom: 10px; }
+
+.replan-pick-all { margin-right: 8px; }
+.replan-hint { margin: -8px 0 16px; font-size: 13px; color: var(--ws-text-faint); }
+
+/* 고른 일정 막대 */
+.replan-bar {
+  display: flex; flex-direction: column; gap: 10px; margin-bottom: 18px; padding: 12px 14px;
+  border: 1px solid var(--ws-accent); border-radius: 10px; background: var(--ws-surface);
+}
+.replan-bar-row { display: flex; align-items: center; gap: 10px; flex-wrap: wrap; }
+.replan-bar-title { flex: 1; min-width: 160px; margin: 0; font-size: 14.5px; color: var(--ws-text); }
+.replan-bar-label { font-size: 13.5px; font-weight: 600; color: var(--ws-text); }
+.replan-bar-dim { font-size: 12.5px; color: var(--ws-text-faint); font-weight: 400; }
+.replan-bar-fact { flex: 1; min-width: 240px; margin: 0; font-size: 13.5px; color: var(--ws-text); }
+.replan-bar-short { color: var(--ws-warn); font-weight: 600; }
+.replan-quick {
+  padding: 3px 10px; border: 1px solid var(--ws-border-strong); border-radius: 999px; background: var(--ws-surface);
+  font-size: 12.5px; color: var(--ws-text-dim); cursor: pointer;
+}
+.replan-quick[aria-pressed="true"] {
+  border-color: var(--ws-accent); background: var(--ws-accent-soft); color: var(--ws-accent-text); font-weight: 600;
+}
+
+.replan-days { display: grid; grid-template-columns: repeat(14, minmax(0, 1fr)); gap: 3px; }
+.replan-day {
+  display: flex; flex-direction: column; align-items: center; gap: 1px; padding: 5px 2px 4px;
+  border: 1px solid var(--ws-border); border-radius: 6px; background: var(--ws-surface);
+  font: inherit; font-size: 12px; color: var(--ws-text-dim); cursor: pointer; min-width: 0;
+}
+.replan-day:hover { border-color: var(--ws-accent); }
+.replan-day.in-range {
+  background: var(--ws-accent-soft); border-color: color-mix(in srgb, var(--ws-accent) 35%, transparent); color: var(--ws-accent-text);
+}
+.replan-day.is-end { border-color: var(--ws-accent); box-shadow: inset -3px 0 0 var(--ws-accent); font-weight: 700; }
+.replan-day.is-week-end { margin-right: 6px; }
+.replan-day-dow { font-weight: 650; }
+.replan-day-date { font-size: 11.5px; }
+.replan-day-meter {
+  display: flex; align-items: flex-end; width: 14px; height: 26px; margin: 2px 0 1px; border-radius: 3px;
+  background: color-mix(in srgb, var(--ws-text-faint) 16%, transparent); overflow: hidden;
+}
+.replan-day-meter > span { display: block; width: 100%; background: var(--ws-text-faint); border-radius: 3px 3px 0 0; }
+.replan-day.in-range .replan-day-meter > span { background: var(--ws-accent); }
+.replan-day-free { font-size: 11.5px; white-space: nowrap; }
+/* 좁은 화면: 14칸을 7칸 두 줄로. */
+@media (max-width: 720px) {
+  .replan-days { grid-template-columns: repeat(7, minmax(0, 1fr)); }
+  .replan-day.is-week-end { margin-right: 0; }
+}
+
+/* AI 입력창 위: 요청에 함께 실려 갈 "고른 일정" 한 줄 */
+.ai-picked-schedule {
+  display: flex; align-items: center; gap: 6px; margin: 0; padding: 8px 16px 0;
+  font-size: 13px; color: var(--ws-accent-text);
+}
+.ai-picked-schedule > span { flex: 1; min-width: 0; }
+
+/* ===== 변경 제안: 날짜별로 묶은 카드 + 일정표에 겹쳐 보기 (2026-12-05) ===== */
+
+/* ── 카드: 옮기기를 "어느 날로 가는지"로 묶는다 ── */
+.cb-summary { margin: 2px 0 0; font-size: 13px; color: var(--ws-text-dim); }
+.cb-day { margin-top: 10px; padding-top: 9px; border-top: 1px solid var(--ws-border); }
+.cb-day-head { display: flex; align-items: center; gap: 7px; min-height: 22px; }
+.cb-day-date { font-size: 14px; font-weight: 700; color: var(--ws-text); white-space: nowrap; }
+.cb-day-rel {
+  margin-left: 5px; padding: 0 6px; border-radius: 999px;
+  background: var(--ws-accent-soft); color: var(--ws-accent-text); font-size: 12px; font-weight: 600;
+}
+.cb-day-sum { font-size: 13px; color: var(--ws-text-dim); white-space: nowrap; }
+.cb-day-jump {
+  margin-left: auto; display: inline-flex; align-items: center; gap: 3px; padding: 1px 7px;
+  border: 1px solid var(--ws-border-strong); border-radius: 6px; background: var(--ws-surface);
+  font: inherit; font-size: 12px; color: var(--ws-text-dim); cursor: pointer; white-space: nowrap;
+}
+.cb-day-jump:hover { border-color: var(--ws-draft); color: var(--ws-draft); }
+.cb-day-jump:focus-visible { outline: 2px solid var(--ws-draft); outline-offset: 1px; }
+
+/* 하루 띠(0~24시). 이미 있는 것은 흐리게, 새로 놓이는 자리는 초안 색. 숫자는 눈금일 뿐이라 작게 둔다. */
+.cb-strip { margin: 7px 0 6px; }
+.cb-strip-bar { position: relative; height: 12px; border: 1px solid var(--ws-border); border-radius: 4px; background: var(--ws-surface); overflow: hidden; }
+.cb-strip-tick { position: absolute; top: 0; bottom: 0; width: 1px; background: var(--ws-border); }
+.cb-strip-seg { position: absolute; top: 0; bottom: 0; }
+.cb-strip-seg.is-fixed { background: var(--ws-border-strong); }
+.cb-strip-seg.is-staying { background: color-mix(in srgb, var(--ws-accent) 30%, var(--ws-surface)); }
+.cb-strip-seg.is-new { background: var(--ws-draft); box-shadow: inset 0 0 0 1px var(--ws-surface); }
+.cb-strip-seg.is-new.is-linked { background: var(--ws-text); }
+.cb-strip-scale { position: relative; height: 13px; margin-top: 1px; font-size: 11px; color: var(--ws-text-faint); font-variant-numeric: tabular-nums; }
+.cb-strip-scale span { position: absolute; top: 0; transform: translateX(-50%); }
+.cb-strip-scale span:first-child { transform: none; }
+.cb-strip-scale span:last-child { transform: translateX(-100%); }
+
+.cb-rows { list-style: none; margin: 0; padding: 0; }
+.ai-change-bundle.is-grouped { container-type: inline-size; }
+.cb-row { margin: 0 -6px; padding: 3px 6px; border-radius: 6px; }
+.cb-row label { display: grid; grid-template-columns: 18px auto minmax(0, 1fr); column-gap: 7px; align-items: center; cursor: pointer; }
+.cb-time { font-size: 13.5px; font-weight: 700; font-variant-numeric: tabular-nums; color: var(--ws-draft); white-space: nowrap; line-height: 1.5; }
+.cb-time-end { display: none; font-weight: 500; }
+.cb-title { min-width: 0; font-size: 13.5px; font-weight: 600; color: var(--ws-text); line-height: 1.5; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.cb-from { display: none; font-size: 13px; color: var(--ws-text-faint); white-space: nowrap; }
+/* 넓은 칸(가운데 상담 작업 공간 등): 끝 시각과 원래 자리까지 한 줄에. */
+@container (min-width: 440px) {
+  .cb-row label { grid-template-columns: 18px auto minmax(0, 1fr) auto; }
+  .cb-time-end, .cb-from { display: inline; }
+}
+.cb-row.is-linked { background: var(--ws-draft-soft); box-shadow: inset 2px 0 0 var(--ws-draft); }
+.cb-row.is-off .cb-time, .cb-row.is-off .cb-title { color: var(--ws-text-faint); text-decoration: line-through; }
+.cb-done { font-size: 13px; color: var(--ws-ok); white-space: nowrap; }
+/* (2026-12-08) 새 자리가 계획 때 건 관계를 어길 때의 한 줄. 막지 않는다 — 체크를 끄면 그 변경만 빠진다. */
+.cb-relation { display: flex; align-items: center; gap: 5px; margin: 1px 0 2px 25px; font-size: 12.5px; color: var(--ws-warn); line-height: 1.45; }
+.cb-relation svg { flex: none; }
+.cb-row.is-off .cb-relation { color: var(--ws-text-faint); }
+.cb-done.is-skipped { color: var(--ws-text-faint); }
+.ai-change-bundle.is-resolved .cb-row label { grid-template-columns: 18px auto minmax(0, 1fr) auto; }
+.ai-change-bundle.is-resolved .cb-time { color: var(--ws-text-dim); }
+.cb-other-title { margin: 10px 0 2px; padding-top: 9px; border-top: 1px solid var(--ws-border); font-size: 13px; font-weight: 700; color: var(--ws-text-dim); }
+.ai-change-bundle.is-grouped .ai-schedule-actions { margin-top: 11px; padding-top: 10px; border-top: 1px solid var(--ws-border); }
+
+/* ── 일정표: 겹쳐 보기 줄 ── */
+.change-preview-bar {
+  display: flex; align-items: center; gap: 14px; flex-wrap: wrap;
+  margin: 0 0 10px; padding: 9px 12px;
+  border: 1px dashed var(--ws-draft); border-radius: 9px; background: var(--ws-draft-soft);
+}
+.change-preview-text { display: flex; align-items: center; gap: 9px; color: var(--ws-draft); flex: 1 1 320px; min-width: 0; }
+.change-preview-title { margin: 0; font-size: 14px; font-weight: 700; }
+.change-preview-legend { margin: 2px 0 0; display: flex; align-items: center; gap: 8px; flex-wrap: wrap; font-size: 13px; color: var(--ws-text-dim); font-weight: 500; }
+.change-preview-issue { margin: 4px 0 0; }
+.change-legend { display: inline-flex; align-items: center; gap: 4px; white-space: nowrap; }
+.change-legend::before { content: ''; display: inline-block; width: 16px; height: 10px; border-radius: 3px; }
+.change-legend.is-new::before { border: 1px dashed var(--ws-draft); border-left: 3px dashed var(--ws-draft); background: var(--ws-surface); }
+.change-legend.is-old::before {
+  border: 1px dotted var(--ws-text-faint);
+  background: repeating-linear-gradient(135deg, transparent 0 3px, color-mix(in srgb, var(--ws-text-faint) 35%, transparent) 3px 4px);
+}
+.change-preview-days { display: flex; gap: 5px; flex-wrap: wrap; }
+.change-preview-day {
+  padding: 2px 9px; border: 1px solid var(--ws-border-strong); border-radius: 999px; background: var(--ws-surface);
+  font: inherit; font-size: 13px; color: var(--ws-text-dim); cursor: pointer; white-space: nowrap;
+}
+.change-preview-day strong { color: var(--ws-draft); }
+.change-preview-day.is-here { border-color: var(--ws-draft); color: var(--ws-text); }
+.change-preview-day:hover { border-color: var(--ws-draft); }
+.change-preview-day:focus-visible { outline: 2px solid var(--ws-draft); outline-offset: 1px; }
+
+/* ── 일정표: 새 자리(점선) — 계획 초안과 같은 모양, 눌러서 빼고 넣는다 ── */
+.grid-block.is-change { z-index: 3; background: var(--ws-surface); cursor: pointer; text-align: left; font: inherit; font-size: inherit; }
+.grid-block.is-change:hover, .grid-block.is-change.is-linked { background: var(--ws-draft); color: #fff; border-style: solid; z-index: 4; }
+.grid-block.is-change.is-excluded { background: transparent; text-decoration: line-through; }
+.grid-block.is-change.is-excluded:hover { background: var(--ws-draft-soft); color: var(--ws-draft); border-style: dashed; opacity: 0.9; }
+.grid-block.is-change:focus-visible { outline: 2px solid var(--ws-draft); outline-offset: 1px; }
+.grid-block.is-change:disabled { cursor: progress; }
+.allday-chip.is-change { background: var(--ws-surface); cursor: pointer; font: inherit; font-size: 13px; }
+.allday-chip.is-change:hover, .allday-chip.is-change.is-linked { background: var(--ws-draft); color: #fff; border-style: solid; }
+.allday-chip.is-change.is-excluded { opacity: 0.5; text-decoration: line-through; }
+.allday-chip.is-change:disabled { cursor: progress; }
+
+/* ── 일정표: 원래 자리(옮겨 갈 것) — 색이 아니라 형태로: 점선 테두리 + 빗금 + "→ 어디로" ── */
+.grid-block.is-leaving {
+  border-style: dotted; border-color: var(--ws-text-faint); color: var(--ws-text-faint);
+  background: repeating-linear-gradient(135deg, var(--ws-surface) 0 5px, color-mix(in srgb, var(--ws-text-faint) 16%, var(--ws-surface)) 5px 6px);
+}
+.grid-block.is-leaving .grid-block-title { text-decoration: line-through; font-weight: 500; }
+.grid-block.is-leaving.is-linked { border-color: var(--ws-draft); color: var(--ws-draft); box-shadow: 0 0 0 2px var(--ws-draft-soft); }
+.grid-block-to { margin-left: 4px; font-weight: 700; color: var(--ws-draft); white-space: nowrap; }
+.allday-chip.is-leaving { border-style: dotted; background: var(--ws-surface); color: var(--ws-text-faint); }
+.allday-chip.is-leaving.is-linked { border-color: var(--ws-draft); }
+.allday-chip-to { font-weight: 700; color: var(--ws-draft); }
+/* 옮겨 갈 블록은 1시간짜리여도 두 줄로 쓴다: 윗줄 "원래 시각 → 어디로", 아랫줄 제목(줄 그음). */
+.grid-block.is-leaving.is-short { flex-direction: column; align-items: stretch; gap: 0; padding-top: 2px; padding-bottom: 0; line-height: 1.2; overflow: hidden; }
+.grid-block.is-leaving .grid-block-time { white-space: nowrap; overflow: hidden; }
+/* 고른 것(다시 배치하려고 집은 것)이 옮겨 갈 것이기도 하면 고른 색이 이긴다 — 글자가 흰색이라 빗금 위에서 안 읽힌다. */
+.grid-block.is-leaving.is-picked { background: var(--ws-accent); border-color: var(--ws-accent); color: #fff; }
+.grid-block.is-leaving.is-picked .grid-block-to { color: #fff; }
+
+/* ===== 초안 검토: 줄 고르기 · Delete로 빼기 · 그 자리 되돌리기 ===== */
+.plan-item.is-selected > .plan-item-row,
+.plan-item.is-selected > label {
+  background: var(--ws-accent-soft); border-radius: 6px; box-shadow: inset 0 0 0 1px var(--ws-accent);
+}
+.plan-item.is-selected > .plan-item-row { padding-left: 4px; margin-left: -4px; }
+.plan-item-delete-hint { flex: none; font-size: 12px; color: var(--ws-accent-text); white-space: nowrap; padding-right: 6px; }
+.plan-item-delete-hint kbd {
+  font: inherit; font-size: 11px; padding: 0 4px; border: 1px solid var(--ws-border-strong); border-radius: 4px;
+  background: var(--ws-surface);
+}
+.plan-item-removed {
+  flex-direction: row; align-items: center; gap: 8px; padding: 4px 8px;
+  border: 1px dashed var(--ws-border-strong); border-radius: 6px; font-size: 13px; color: var(--ws-text-dim);
+}
+.plan-item-removed-text { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+
+/* ===== 일정표: AI 초안에 직접 더하기(우클릭) ===== */
+.grid-block.is-draft.is-mine { border-color: var(--ws-accent-text); }
+.grid-block-badge.is-mine { background: var(--ws-accent-soft); color: var(--ws-accent-text); }
+.grid-block.is-ghost { pointer-events: none; opacity: 0.75; }
+.grid-block-mine-toggle {
+  position: absolute; top: 2px; right: 2px; display: inline-flex; align-items: center; gap: 2px;
+  padding: 1px 3px; border: 1px solid var(--ws-border); border-radius: 4px; background: var(--ws-surface);
+  font-size: 11px; color: var(--ws-text-dim); cursor: pointer; line-height: 1.2;
+}
+.grid-block-mine-toggle:hover { color: var(--ws-text); border-color: var(--ws-border-strong); }
+/* 뺀 내 블록은 글자만 흐리게 — 블록 전체를 흐리면 그 자리의 되돌리기까지 흐려진다. */
+.grid-block.is-draft.is-mine.is-excluded { opacity: 1; background: transparent; }
+.grid-block.is-draft.is-mine.is-excluded .grid-block-time,
+.grid-block.is-draft.is-mine.is-excluded .grid-block-title { opacity: 0.45; text-decoration: line-through; }
+.grid-block-mine-toggle.is-undo { color: var(--ws-accent-text); border-color: var(--ws-accent); }
+.grid-add-form {
+  position: absolute; left: 2px; z-index: 30; width: 220px; display: flex; flex-direction: column; gap: 6px;
+  padding: 8px; border: 1px solid var(--ws-border-strong); border-radius: 8px; background: var(--ws-surface);
+  box-shadow: 0 6px 18px rgb(0 0 0 / 0.12); font-size: 13px;
+}
+.grid-add-form.is-right { left: auto; right: 2px; }
+.grid-add-form-head { margin: 0; color: var(--ws-text-dim); font-size: 12px; }
+.grid-add-form-title { padding: 5px 7px; border: 1px solid var(--ws-border-strong); border-radius: 6px; font: inherit; }
+.grid-add-form-lengths { display: flex; gap: 4px; flex-wrap: wrap; }
+.grid-add-form-lengths button {
+  padding: 2px 7px; border: 1px solid var(--ws-border); border-radius: 999px; background: none; font: inherit;
+  font-size: 12px; cursor: pointer; color: var(--ws-text-dim);
+}
+.grid-add-form-lengths button.is-on { border-color: var(--ws-accent); background: var(--ws-accent-soft); color: var(--ws-accent-text); }
+.grid-add-form-actions { display: flex; justify-content: flex-end; gap: 6px; }
+.grid-add-form-actions button { padding: 3px 10px; border-radius: 6px; font: inherit; font-size: 12.5px; cursor: pointer; }
+.grid-add-form-cancel { border: 1px solid var(--ws-border); background: none; }
+.grid-add-form-ok { border: 1px solid var(--ws-accent); background: var(--ws-accent); color: #fff; }
+.grid-add-form-ok:disabled { opacity: 0.5; cursor: default; }
