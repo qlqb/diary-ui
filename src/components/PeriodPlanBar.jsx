@@ -100,6 +100,7 @@ export default function PeriodPlanBar({
             <span>
               계획 초안 · {summary.timed}개 · {formatMinutes(summary.minutes) || '0분'}
               {summary.untimed > 0 && <span className="apply-bar-dim"> · 시간 못 정한 것 {summary.untimed}개</span>}
+              {summary.added > 0 && <span className="apply-bar-dim"> · 직접 더한 것 {summary.added}개</span>}
               {summary.excluded > 0 && <span className="apply-bar-dim"> · 뺀 것 {summary.excluded}개</span>}
             </span>
             {intensity && onChangeIntensity && (
@@ -121,7 +122,9 @@ export default function PeriodPlanBar({
         <Button variant="default" type="button" onClick={onDiscard} disabled={busy}>
           버리기
         </Button>
-        <Button type="button" onClick={onConfirm} disabled={busy || summary.total === 0}>
+        <Button type="button" onClick={onConfirm}
+          disabled={busy || summary.total === 0 || summary.aiTotal === 0}
+          title={summary.aiTotal === 0 && summary.total > 0 ? 'AI 항목을 하나 이상 남겨야 확정할 수 있어요' : undefined}>
           {confirming ? <><Loader2 size={14} className="spin" /> 확정 중...</> : '이대로 확정'}
         </Button>
       </div>

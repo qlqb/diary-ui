@@ -366,27 +366,27 @@ export default function ProjectWorkspace({
             </span>
           </div>
         )}
-        {/* (2026-11-28) 예전에는 이 버튼들이 입력창만 채웠다. 묻는 말이 정해져 있어 이제 바로 보낸다. */}
+        {/* (2026-12-02) 이 버튼들은 묻는 말을 대화 입력창에 옮겨 적기만 한다 — 보내는 것은 사용자다. */}
         <div className="project-ask-row">
           {nextPlanItem && (
             <Button size="xs" type="button"
               onClick={() => {
-                // 그 항목으로 같이 공부를 열고(할 일·자료가 옆에 선다), 늘 보내던 첫 말을 그대로 보낸다.
+                // 그 항목으로 같이 공부를 열고(할 일·자료가 옆에 선다), 첫 말을 입력창에 적어 둔다.
                 studyHub?.study?.(nextPlanItem);
-                onAsk(`${nextPlanItem.title} 이어서 하려고 해. 어디부터 보면 좋을까?`, { send: true });
+                onAsk(`${nextPlanItem.title} 이어서 하려고 해. 어디부터 보면 좋을까?`);
               }}>
               <Sparkles size={13} /> 이어하기
             </Button>
           )}
-          <Button variant="default" size="xs" type="button" onClick={() => onAsk('오늘 30분만 해보고 싶어. 뭘 하면 좋을까?', { send: true })}>
+          <Button variant="default" size="xs" type="button" onClick={() => onAsk('오늘 30분만 해보고 싶어. 뭘 하면 좋을까?')}>
             오늘 30분 해보기
           </Button>
           {materials.length > 0 && (
-            <Button variant="default" size="xs" type="button" onClick={() => onAsk('올린 자료 내용을 요약해줘.', { send: true })}>
+            <Button variant="default" size="xs" type="button" onClick={() => onAsk('올린 자료 내용을 요약해줘.')}>
               자료 내용 물어보기
             </Button>
           )}
-          <Button variant="default" size="xs" type="button" onClick={() => onAsk('이번 주 계획을 짜줘.', { send: true })}>
+          <Button variant="default" size="xs" type="button" onClick={() => onAsk('이번 주 계획을 짜줘.')}>
             이번 주 계획 요청
           </Button>
         </div>
@@ -910,7 +910,7 @@ function MaterialsSection({
             <Button variant="subtle" color="gray" size="xs" type="button"
               aria-label={`이 자료로 질문 — ${m.originalFilename}`}
               title="이 자료로 질문"
-              onClick={() => onAsk(`${m.originalFilename} 내용 중에 중요한 걸 알려줘.`, { send: true })}>
+              onClick={() => onAsk(`${m.originalFilename} 내용 중에 중요한 걸 알려줘.`)}>
               <MessageSquare size={13} /> 질문
             </Button>
           )}

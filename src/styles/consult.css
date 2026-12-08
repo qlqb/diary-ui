@@ -200,6 +200,9 @@
   resize: vertical;
 }
 .consult-understanding-actions { display: flex; justify-content: flex-end; gap: 6px; }
+/* (2026-12-07) 이번 턴에 바뀐 기억 — 접지 않는다. 이해한 내용 목록이 함께 있으면 점선으로 나눈다. */
+.consult-understanding-head + .consult-understanding-changes,
+.consult-understanding ul + .consult-understanding-changes { padding-top: 8px; border-top: 1px dashed var(--ws-border); }
 
 /* ===================== 오른쪽: 방향 · 진행 · 적용됨 ===================== */
 

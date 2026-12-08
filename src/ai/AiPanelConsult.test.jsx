@@ -479,22 +479,34 @@ describe('범위·자료 서랍 버튼', () => {
   });
 });
 
-describe('화면 버튼이 보낸 글 (2026-11-28)', () => {
-  it('send가 붙은 글은 대화를 다 불러온 뒤 입력창을 거치지 않고 바로 보낸다', async () => {
-    streamTurn(null);
+// (2026-12-02) 11-28부터 의도가 분명한 버튼은 바로 보냈다. 이제 어떤 버튼이든 입력창에 옮겨 적기만 한다.
+describe('화면 버튼이 넘긴 글', () => {
+  it('입력창에 옮겨 적기만 하고 보내지 않는다', async () => {
     render(<AiPanel scope={SCOPE} variant="workspace"
-      prefill={{ text: '연결 리스트 이어서 하려고 해. 어디부터 보면 좋을까?', send: true, nonce: 1 }} />);
+      prefill={{ text: '연결 리스트 이어서 하려고 해. 어디부터 보면 좋을까?', nonce: 1 }} />);
 
-    await waitFor(() => expect(conversationAPI.sendMessage).toHaveBeenCalledTimes(1));
-    expect(conversationAPI.sendMessage.mock.calls[0][1]).toMatchObject({
-      message: '연결 리스트 이어서 하려고 해. 어디부터 보면 좋을까?', requestedAction: 'AUTO',
-    });
-    expect(screen.getByRole('textbox')).toHaveValue('');
+    await waitFor(() => expect(screen.getByRole('textbox'))
+      .toHaveValue('연결 리스트 이어서 하려고 해. 어디부터 보면 좋을까?'));
+    expect(conversationAPI.sendMessage).not.toHaveBeenCalled();
   });
 
-  it('send가 없는 글(사용자가 덧붙일 글)은 예전처럼 입력창만 채운다', async () => {
-    render(<AiPanel scope={SCOPE} variant="workspace" prefill={{ text: '「언제?」에 답할게요: ', nonce: 2 }} />);
-    await waitFor(() => expect(screen.getByRole('textbox')).toHaveValue('「언제?」에 답할게요: '));
+  it('예전의 send 표시가 붙어 와도 보내지 않는다', async () => {
+    render(<AiPanel scope={SCOPE} variant="workspace" prefill={{ text: '이번 주 계획을 짜줘.', send: true, nonce: 2 }} />);
+    await waitFor(() => expect(screen.getByRole('textbox')).toHaveValue('이번 주 계획을 짜줘.'));
+    expect(conversationAPI.sendMessage).not.toHaveBeenCalled();
+  });
+
+  it('버튼이 대화 범위도 함께 바꾸면 그 범위의 대화를 불러온 뒤에 적는다(불러오기가 글을 지우지 않는다)', async () => {
+    conversationAPI.list.mockResolvedValue([{ conversationId: 31, title: '자료구조' }]);
+    conversationAPI.getMessages.mockResolvedValue([]);
+    const { rerender } = render(<AiPanel scope={SCOPE} variant="workspace" />);
+    await waitFor(() => expect(conversationAPI.getMessages).toHaveBeenCalledTimes(1));
+
+    rerender(<AiPanel scope={{ ...SCOPE, kind: 'course', courseId: 7 }} variant="workspace"
+      prefill={{ text: '단순 연결 리스트에 대해 알려줘.', nonce: 3 }} />);
+
+    await waitFor(() => expect(conversationAPI.getMessages).toHaveBeenCalledTimes(2));
+    await waitFor(() => expect(screen.getByRole('textbox')).toHaveValue('단순 연결 리스트에 대해 알려줘.'));
     expect(conversationAPI.sendMessage).not.toHaveBeenCalled();
   });
 });

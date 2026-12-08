@@ -26,6 +26,26 @@ export function doneCriteriaOf(description, doneCriteria) {
   return m ? m[1].trim() : null;
 }
 
+const TITLE_SEP = ' · ';
+
+/**
+ * 제목을 과목과 내용으로 나눠 읽는다 — "자료구조 · 힙 정리" → { subject: '자료구조', detail: '힙 정리' }.
+ * 과목은 항목의 프로젝트 이름이 먼저다(제목이 그 이름으로 시작하면 떼고, 아니면 제목 전체가 내용).
+ * 프로젝트가 없으면 제목의 첫 " · " 앞을 과목으로 본다. 나눌 것이 없으면 제목 전체가 과목이고 내용은 없다.
+ * (2026-12-06 시안 day-card-sandbox의 lib/dayCard.js에서 옮겼다 — 오늘의 지금 카드가 쓴다.)
+ */
+export function splitTitle(item, projectTitles = {}) {
+  const title = item.title ?? '';
+  const course = item.courseId != null ? projectTitles[item.courseId] : null;
+  if (course && title.startsWith(course + TITLE_SEP)) {
+    return { subject: course, detail: title.slice(course.length + TITLE_SEP.length) };
+  }
+  if (course && title !== course) return { subject: course, detail: title };
+  const at = title.indexOf(TITLE_SEP);
+  if (at > 0) return { subject: title.slice(0, at), detail: title.slice(at + TITLE_SEP.length) };
+  return { subject: title, detail: null };
+}
+
 /** 시작 자료 한 줄. 쪽으로 곧장 갈 수 있으면 그렇게, 아니면 위치를 글로. */
 export function startSourceLine(source) {
   if (!source) return null;

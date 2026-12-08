@@ -438,7 +438,7 @@ describe('ProjectLearningMap - 점검 활동(선택)', () => {
 });
 
 describe('ProjectLearningMap - 주제에서 같이 공부로', () => {
-  it('주제의 [같이 공부]는 과목·경로와 함께 같이 공부를 열고, 늘 보내던 첫 말을 그대로 보낸다', async () => {
+  it('주제의 [같이 공부]는 과목·경로와 함께 같이 공부를 열고, 첫 말을 입력창에 적도록 넘긴다', async () => {
     const user = userEvent.setup();
     const studyTopic = vi.fn();
     const onAsk = vi.fn();
@@ -455,10 +455,10 @@ describe('ProjectLearningMap - 주제에서 같이 공부로', () => {
       topicId: 2, title: '단순 연결 리스트', courseId: 7, courseTitle: '자료구조',
       ancestors: [{ topicId: 1, title: '연결 리스트' }],
     }));
-    expect(onAsk).toHaveBeenCalledWith('단순 연결 리스트에 대해 알려줘.', { send: true });
+    expect(onAsk).toHaveBeenCalledWith('단순 연결 리스트에 대해 알려줘.');
   });
 
-  it('셸 밖(같이 공부로 가는 길이 없는 곳)에서는 예전처럼 말만 보낸다', async () => {
+  it('셸 밖(같이 공부로 가는 길이 없는 곳)에서는 예전처럼 말만 넘긴다', async () => {
     const user = userEvent.setup();
     const onAsk = vi.fn();
     render(<ProjectLearningMap courseId={7} courseTitle="자료구조" onAsk={onAsk} />);
@@ -466,6 +466,6 @@ describe('ProjectLearningMap - 주제에서 같이 공부로', () => {
     await user.click(await screen.findByText('스택과 큐'));
     await user.click(await screen.findByRole('button', { name: /같이 공부/ }));
 
-    expect(onAsk).toHaveBeenCalledWith('스택과 큐에 대해 알려줘.', { send: true });
+    expect(onAsk).toHaveBeenCalledWith('스택과 큐에 대해 알려줘.');
   });
 });

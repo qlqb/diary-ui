@@ -7,7 +7,8 @@
  *     "얼마나 못 채웠는가"는 어디에도 적지 않는다.
  *   · 들어가지 않은 프로젝트가 있다는 사실 한 줄. 어느 것이 왜 빠졌는지는 [이유 보기]로 연다. "검토하지 못함"과
  *     "이번에는 뺌"은 다른 사실이다 — 못 본 것을 덜 중요하게 본 것처럼 말하지 않는다(그 구분은 상세에 있다).
- *   · 배치가 임시인가(가능한 시간을 가정했는가). 일정을 못 읽은 것은 또 다른 사실이라 따로 말한다.
+ *   · 일정을 못 읽었는가. 못 읽은 것과 일정이 없는 것은 다른 사실이라 따로 말한다. (2026-12-07 "배치 임시 · 시간을 가정"
+ *     표시는 걷었다 — 시각은 계획 AI가 대화·고정 일정을 보고 정한다.)
  *   · 아직 열려 있는 핵심 질문 하나와 [답하기].
  *   · 이 초안이 최신 답변을 반영하기 전 버전인가, 다시 만들었다면 무엇이 달라졌는가.
  *
@@ -16,7 +17,7 @@
 
 import { formatMinutes } from '../../lib/planTime.js';
 import {
-  AVAILABILITY_BASIS_NOTE, MATERIAL_STATE_LABEL, NEXT_ACTION_HINT, PROJECT_DISPOSITION_LABEL,
+  MATERIAL_STATE_LABEL, NEXT_ACTION_HINT, PROJECT_DISPOSITION_LABEL,
 } from '../../lib/planLabels.js';
 
 import { Button } from '@mantine/core';
@@ -47,7 +48,6 @@ export default function PlanDraftOverview({
 
   const projects = draft.strategy?.projects ?? [];
   const missing = projects.filter((p) => p.disposition !== 'INCLUDED');
-  const basisNote = AVAILABILITY_BASIS_NOTE[draft.availabilityBasis] ?? null;
   const openQuestion = (draft.strategy?.openQuestions ?? [])[0] ?? null;
   const available = draft.estimatedAvailableMinutes;
   const changes = outcome?.changes ?? [];
@@ -93,7 +93,12 @@ export default function PlanDraftOverview({
         일정을 못 읽은 것과 일정이 없는 것은 다르다. 못 읽었으면 "일정이 없어서 가정했다"고 말하지 않는다 —
         그건 모르는 것을 없는 것으로 바꿔 말하는 것이다.
       */}
-      {scheduleLookupFailed ? (
+      {/*
+        (2026-12-07) 일정이 없을 때 붙이던 "배치 임시 · 공부할 수 있는 시간을 아직 몰라서 기본 시간대로 가정했어요"를 걷었다.
+        2026-11-29부터 시각은 계획 AI가 대화·고정 일정을 보고 정한다 — 기본 시간대는 위 "남는 시간 추정"에만 쓰인다. AI가 가정한 것은
+        전략 패널의 "가정"에 나온다.
+      */}
+      {scheduleLookupFailed && (
         <p className="plan-overview-warn" role="alert">
           일정을 불러오지 못했어요
           {onRetrySchedule && (
@@ -103,8 +108,6 @@ export default function PlanDraftOverview({
             </>
           )}
         </p>
-      ) : basisNote && (
-        <p className="plan-overview-warn"><span className="plan-overview-badge">배치 임시</span> {basisNote}</p>
       )}
 
       {openQuestion && (

@@ -102,6 +102,39 @@ describe('usePeriodPlanOnSchedule', () => {
     expect(result.current.summary).toMatchObject({ total: 3, timed: 2, untimed: 1, minutes: 110 });
   });
 
+  it('(2026-12-06) 내가 더한 카드는 확정 요청의 addedItems로 따로 가고, 뺀 것은 가지 않는다', async () => {
+    const { result } = renderHook(() => usePeriodPlanOnSchedule());
+    await act(async () => { await result.current.open(DRAFT); });
+    let keep;
+    let drop;
+    act(() => { keep = result.current.addCard({ date: '2026-12-03', startTime: '23:30', endTime: '00:30', title: '힙 정렬 복습' }); });
+    act(() => { drop = result.current.addCard({ date: '2026-12-04', startTime: '09:00', endTime: '10:00', title: '안 할 것' }); });
+    act(() => { result.current.toggleExclude(drop); });
+
+    expect(keep).not.toBe(drop);
+    expect(result.current.summary).toMatchObject({ total: 4, added: 1, aiTotal: 3 });
+
+    await act(async () => { await result.current.confirm(); });
+    const body = planAPI.confirm.mock.calls[0][1];
+    expect(body.excludedItemIds).toEqual([]); // 내 카드 id는 제안 항목 id가 아니라서 제외 목록에 들어가지 않는다
+    expect(body.editedItems.map((e) => e.proposalItemId)).toEqual([1, 2]);
+    expect(body.addedItems).toEqual([{
+      title: '힙 정렬 복습', scheduledDate: '2026-12-03',
+      scheduledStartAt: '2026-12-03T23:30:00', scheduledEndAt: '2026-12-04T00:30:00', expectedMinutes: 60,
+    }]);
+  });
+
+  it('(2026-12-06) 강도를 바꿔 다시 짜도 내가 더한 카드는 새 초안에 그대로 붙는다', async () => {
+    planAPI.redraft.mockResolvedValue({ ...DRAFT, proposalId: 78, intensity: 'LIGHT', proposal: { ...DRAFT.proposal, proposalId: 78 } });
+    const { result } = renderHook(() => usePeriodPlanOnSchedule());
+    await act(async () => { await result.current.open({ ...DRAFT, intensity: 'NORMAL' }); });
+    act(() => { result.current.addCard({ date: '2026-12-03', startTime: '19:00', endTime: '20:00', title: '내 것' }); });
+    await act(async () => { await result.current.changeIntensity('LIGHT'); });
+
+    expect(result.current.plan.draft.proposalId).toBe(78);
+    expect(result.current.cards.filter((c) => c.userAdded).map((c) => c.title)).toEqual(['내 것']);
+  });
+
   it('확정하면 계획 확정 API를 부르고 초안을 내린다', async () => {
     const onConfirmed = vi.fn();
     const { result } = renderHook(() => usePeriodPlanOnSchedule({ onConfirmed }));

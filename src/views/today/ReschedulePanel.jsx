@@ -120,9 +120,9 @@ export default function ReschedulePanel({
     onClose?.();
   };
 
-  // (2026-11-28) 예전에는 입력창만 채웠다. 부탁할 내용이 정해진 버튼이라 이제 바로 보낸다(초안은 여전히 확인 뒤에만 적용된다).
+  // (2026-12-02) 부탁할 글을 대화 입력창에 옮겨 적기만 한다 — 보내는 것은 사용자다(11-28~12-02 사이에는 바로 보냈다).
   const handleAskAi = () => {
-    onAskAi?.(buildAiPrompt(entries, tags, now, window), { send: true });
+    onAskAi?.(buildAiPrompt(entries, tags, now, window));
   };
 
   return (
@@ -296,7 +296,7 @@ function PreviewList({ entries, upcoming, today }) {
 }
 
 /**
- * AI에게 넘길 문장. (2026-11-28) 예전에는 입력창만 채웠다. 이제 바로 보낸다 — 초안이 와도 적용은 확인 바에서만 된다.
+ * AI에게 넘길 문장. (2026-12-02) 대화 입력창에 옮겨 적기만 하고, 보내는 것은 사용자다 — 초안이 와도 적용은 확인 바에서만 된다.
  */
 function buildAiPrompt(entries, tags, now, window) {
   const situation = tags.length > 0 ? `${tags.join(', ')}으로 ` : '';

@@ -381,7 +381,7 @@ export default function ProjectLearningMap({
                   topic={selectedTopic}
                   onProgressChanged={async () => { await load(); await onChanged?.(); }}
                   onStartTutor={onAsk ? (topic) => {
-                    // 그 주제로 같이 공부를 열고(자료에서 나오는 곳이 옆에 선다), 늘 보내던 첫 말을 그대로 보낸다.
+                    // 그 주제로 같이 공부를 열고(자료에서 나오는 곳이 옆에 선다), 첫 말을 입력창에 적어 둔다.
                     studyHub?.studyTopic?.({
                       ...topic,
                       courseId,
@@ -389,7 +389,7 @@ export default function ProjectLearningMap({
                       ancestors: (ancestorIdsOf(topics, topic.topicId) ?? [])
                         .map((id) => ({ topicId: id, title: topicById.get(id)?.title })),
                     });
-                    onAsk(`${topic.title}에 대해 알려줘.`, { send: true });
+                    onAsk(`${topic.title}에 대해 알려줘.`);
                   } : undefined}
                 />
                 <StructureEditor

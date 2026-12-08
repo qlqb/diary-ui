@@ -31,6 +31,7 @@ import { useConsultPhotos } from './useConsultPhotos.js';
 import { shrinkImageToFit } from '../lib/shrinkImage.js';
 import ScheduleSuggestionCard from './ScheduleSuggestionCard.jsx';
 import ChangeBundleCard from './ChangeBundleCard.jsx';
+import { dropBundle, keepConversation } from './changePreviewStore.js';
 import ScheduleImportReviewModal from './ScheduleImportReviewModal.jsx';
 import ConsultQuestionCard from './ConsultQuestionCard.jsx';
 import ConsultUnderstandingCard from './ConsultUnderstandingCard.jsx';
@@ -84,6 +85,8 @@ function consultOf(payload) {
     question: consult.question?.text ? consult.question : null,
     understanding: Array.isArray(consult.understanding) ? consult.understanding : [],
     direction: consult.direction?.after ? consult.direction : null,
+    // (2026-12-07) 이번 턴에 있던 기억이 바뀐 일(바꿈·둘 다 남김·거둠). 서버가 실제로 한 결과다.
+    changes: Array.isArray(consult.changes) ? consult.changes : [],
   };
 }
 
@@ -200,6 +203,7 @@ export default function AiPanel({
    */
   const [consultQuestion, setConsultQuestion] = useState(null);
   const [consultUnderstanding, setConsultUnderstanding] = useState([]);
+  const [consultChanges, setConsultChanges] = useState([]);
   /** 계획 방향. fresh면 "이번 답변으로 바뀐 방향"이고, 아니면 앞선 턴에서 정해진 지금의 방향이다. */
   const [consultDirection, setConsultDirection] = useState(null);
   const [contextSuggestions, setContextSuggestions] = useState([]);
@@ -209,7 +213,7 @@ export default function AiPanel({
    * 카드도 버튼도 적용 결과도 다르다.
    */
   const [scheduleSuggestions, setScheduleSuggestions] = useState([]);
-  /** 상담이 제안한 변경 묶음(적용 전 포함 — 적용한 묶음도 결과를 보이려고 남긴다). */
+  /** 상담이 제안한 변경 묶음(적용 전 포함 — 적용한 묶음도 결과를 보이려고 남기고, 사용자가 [X]로 치운다). */
   const [changeBundles, setChangeBundles] = useState([]);
   const [scheduleActionState, setScheduleActionState] = useState({});
   const [contextActionState, setContextActionState] = useState({});
@@ -261,7 +265,8 @@ export default function AiPanel({
   useEffect(() => {
     const body = bodyRef.current;
     if (body && nearBottomRef.current) body.scrollTop = body.scrollHeight;
-  }, [messages, currentOffer, contextSuggestions, scheduleSuggestions, consultQuestion, consultUnderstanding, view]);
+  }, [messages, currentOffer, contextSuggestions, scheduleSuggestions, consultQuestion, consultUnderstanding,
+    consultChanges, view]);
 
   const handleBodyScroll = useCallback(() => {
     const body = bodyRef.current;
@@ -276,23 +281,38 @@ export default function AiPanel({
   }, []);
 
   /*
-   * 화면의 버튼이 보낸 글. (2026-11-28) 예전에는 모든 버튼("이어하기", "이 자료로 질문" 등)이 입력창만 채웠다.
-   * 이제 의도가 분명한 버튼은 send로 바로 보내고(대화를 불러오는 중이면 끝난 뒤에), 사용자가 덧붙여야 하는 글만 채운다.
+   * 화면의 버튼이 넘긴 글. 입력창에 옮겨 적기만 하고 보내지 않는다 — 보낼지, 고쳐서 보낼지는 사용자가 정한다.
+   * (2026-12-02) 11-28부터 의도가 분명한 버튼("이어하기", "이 자료로 질문" 등)은 바로 보냈는데, 다시 모든 버튼이 채우기만 한다.
    */
-  const [autoSend, setAutoSend] = useState(null);
-  /** 범위를 바꿔 대화 목록을 불러오는 중. 바로 보내기는 이것이 끝난 뒤에 나간다(불러오기가 대화를 비우기 때문). */
+  const [pendingFill, setPendingFill] = useState(null);
+  /*
+   * 일정표에서 고른 일정. { executionItemIds, untilDate, label, scopeKey } — 입력창 위에 한 줄로 보이고, 다음에 보내는 글에 함께
+   * 실려 간다(서버가 그 항목들을 이번 턴에 싣는다). 글만으로는 "고른 12개"가 무엇인지 AI가 알 수 없다.
+   * 붙인 범위(scopeKey)와 지금 범위가 다르면 보이지도 실리지도 않는다.
+   */
+  const [pickedSchedule, setPickedSchedule] = useState(null);
+  /** 범위를 바꿔 대화 목록을 불러오는 중. 넘겨받은 글은 이것이 끝난 뒤에 적는다(불러오기가 입력창을 그 대화의 것으로 바꾸기 때문). */
   const [scopeLoading, setScopeLoading] = useState(false);
   useEffect(() => {
     // focusOnly는 [계속 상담]처럼 대화로 돌아오기만 하는 경우다 — 쓰던 글을 덮어쓰지 않는다.
     if (!prefill?.text && !prefill?.focusOnly) return;
     setView('chat');
-    if (prefill.send && prefill.text) {
-      setAutoSend({ text: prefill.text, nonce: prefill.nonce });
+    if (prefill.text) {
+      setPendingFill({ text: prefill.text, nonce: prefill.nonce });
+      // 글과 함께 온 "고른 일정"만 남긴다 — 다른 버튼이 입력창을 새 글로 바꾸면 앞서 붙은 것은 떨어진다.
+      setPickedSchedule(prefill.picked?.executionItemIds?.length > 0 ? { ...prefill.picked, scopeKey } : null);
       return;
     }
-    if (prefill.text) typeInput(prefill.text);
     inputRef.current?.focus();
-  }, [prefill, typeInput]);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [prefill]);
+  // 버튼이 대화 범위도 함께 바꾸는 경우(같이 공부 열기)가 있어, 그 범위의 대화를 다 불러온 뒤에 적는다.
+  useEffect(() => {
+    if (!pendingFill || loadingHistory || scopeLoading) return;
+    setPendingFill(null);
+    typeInput(pendingFill.text);
+    inputRef.current?.focus();
+  }, [pendingFill, loadingHistory, scopeLoading, typeInput]);
 
   const resetTurnState = useCallback(() => {
     setMessages([]);
@@ -302,6 +322,7 @@ export default function AiPanel({
     setPeriodPlanStage(null);
     setConsultQuestion(null);
     setConsultUnderstanding([]);
+    setConsultChanges([]);
     setConsultDirection(null);
     nearBottomRef.current = true;
     setContextSuggestions([]);
@@ -324,6 +345,8 @@ export default function AiPanel({
     setView('chat');
     setActiveConversationId(conversationId);
     resetTurnState();
+    // 일정표의 겹쳐 보기에는 이 대화의 변경 제안만 남긴다(같은 대화를 다시 여는 것이면 그대로 둔다).
+    keepConversation(conversationId);
     inputKeyRef.current = inputDraftKey(conversationId, '');
     setInputText(readInputDraft(inputKeyRef.current));
     setLoadingHistory(true);
@@ -363,6 +386,7 @@ export default function AiPanel({
         const restored = consultOf(last);
         setConsultQuestion(restored?.question ?? null);
         setConsultUnderstanding(restored?.understanding ?? []);
+        setConsultChanges(restored?.changes ?? []);
       }
       const lastWithDirection = [...history].reverse()
         .find((m) => m.role === 'ASSISTANT' && consultOf(m)?.direction);
@@ -441,6 +465,7 @@ export default function AiPanel({
     setView('chat');
     setActiveConversationId(null);
     resetTurnState();
+    keepConversation(null); // 새 대화에는 변경 제안이 없다 — 일정표의 겹쳐 보기도 내린다
     // 새 대화는 빈 입력으로 시작한다 — 새 대화용으로 남겨 둔 글도 함께 지운다.
     inputKeyRef.current = inputDraftKey(null, scopeKey);
     writeInputDraft(inputKeyRef.current, '');
@@ -468,6 +493,7 @@ export default function AiPanel({
         if (cancelled) return;
         setConversationList(list);
         if (list.length > 0) await selectConversation(list[0].conversationId);
+        else keepConversation(null); // 이 범위에는 대화가 없다 — 앞 범위 대화의 변경 제안을 일정표에 남기지 않는다
       } catch (err) {
         if (!cancelled) setLoadError(err.message || '대화 목록을 불러오지 못했습니다.');
       } finally {
@@ -553,6 +579,7 @@ export default function AiPanel({
           } else if (eventName === 'change_bundle.ready') {
             // 새 묶음이 이전 제안을 대체했으면(같은 일정을 다시 잡아 달라고 한 경우) 닫힌 이전 카드를 내린다.
             const replaced = data?.replacedBundleIds ?? [];
+            replaced.forEach(dropBundle); // 일정표의 겹쳐 보기에서도 내린다
             setChangeBundles((prev) => [
               ...prev.filter((b) => b.bundleId !== data?.bundleId && !replaced.includes(b.bundleId)), data]);
           } else if (eventName === 'evidence.reading') {
@@ -608,7 +635,9 @@ export default function AiPanel({
             const consult = consultOf(data);
             setConsultQuestion(consult?.question ?? null);
             setConsultUnderstanding(consult?.understanding ?? []);
-            if ((consult?.understanding ?? []).some((u) => u.source === 'MEMORY' && u.isNew)) onMemoryChanged?.();
+            setConsultChanges(consult?.changes ?? []);
+            if ((consult?.understanding ?? []).some((u) => u.source === 'MEMORY' && u.isNew)
+              || (consult?.changes ?? []).length > 0) onMemoryChanged?.();
             if (consult?.direction) {
               setConsultDirection({ ...consult.direction, fresh: true });
               // 방향이 바뀌어 열린 초안이 낡았다. 초안을 지우지 않고 "이전 버전"으로 표시만 한다.
@@ -643,6 +672,9 @@ export default function AiPanel({
     return accepted;
   };
 
+  /** 지금 범위에 붙어 있는 "고른 일정". 다른 범위에서 붙인 것은 없는 것으로 본다. */
+  const activePicked = pickedSchedule && pickedSchedule.scopeKey === scopeKey ? pickedSchedule : null;
+
   const handleSend = async () => {
     const typed = inputText.trim();
     if (sending) return;
@@ -675,33 +707,32 @@ export default function AiPanel({
         ...Object.fromEntries(photos.items.filter((it) => it.photo?.photoId).map((it) => [it.photo.photoId, it.photo])),
       }));
     }
+    // 일정표에서 고른 일정은 자유 입력 턴에만 붙는다. 서버가 받으면 떼고, 보내기에 실패하면 그대로 남는다.
+    const picked = activePicked && !answer ? activePicked : null;
     const accepted = await runTurn({
       message: text, requestedAction: 'AUTO', idempotencyKey: newIdempotencyKey(), ...(answer ? { answer } : {}),
       ...(withPhotos ? { photoIds } : {}),
+      ...(picked ? { selectedExecutionItemIds: picked.executionItemIds, replanUntilDate: picked.untilDate ?? null } : {}),
     }, {
       optimisticUserText: text,
       photoIds: withPhotos ? photoIds : [],
       // 서버가 메시지를 저장한 순간(답을 기다리기 전에) 보낸 사진을 트레이에서 뺀다 — 이미 보낸 사진을 [빼기]로 지우지 못하게.
       // 보내기에 실패하면 사진은 트레이에 그대로 남아 다시 보낼 수 있다.
-      onAccepted: withPhotos ? () => photos.clearSent(photoIds) : undefined,
+      onAccepted: withPhotos || picked ? () => {
+        if (withPhotos) photos.clearSent(photoIds);
+        if (picked) setPickedSchedule((current) => (current === picked ? null : current));
+      } : undefined,
     });
     if (withPhotos && accepted) photos.clearSent(photoIds);
   };
 
-  /** 정해진 글을 바로 보낸다(화면 버튼·첫머리 질문의 마지막 답). 입력창의 글은 건드리지 않는다. */
+  /** 정해진 글을 바로 보낸다(대화 안의 선택지·첫머리 질문의 마지막 답). 입력창의 글은 건드리지 않는다. */
   const sendText = async (raw) => {
     const text = String(raw ?? '').trim();
     if (!text || sending) return false;
     return runTurn({ message: text, requestedAction: 'AUTO', idempotencyKey: newIdempotencyKey() },
       { optimisticUserText: text });
   };
-
-  useEffect(() => {
-    if (!autoSend || sending || loadingHistory || scopeLoading) return;
-    setAutoSend(null);
-    sendText(autoSend.text);
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [autoSend, sending, loadingHistory, scopeLoading]);
 
   /** 말풍선 아래 사진 칩의 원본 열기·지우기. 원본이 지워져도 읽은 글은 남는다. */
   const openPhotoOriginal = async (photoId) => {
@@ -775,6 +806,34 @@ export default function AiPanel({
     const lead = '다시 말할게요: ';
     typeInput(inputText.trim() ? [inputText, lead].join('\n') : lead);
     focusInput();
+  };
+
+  /**
+   * [앞으로도](22번 §12) — 기간 한정으로 기억한 말을 앞으로도 그렇게 하라고 말할 수 있게 입력창만 채운다. 보내지 않는다
+   * (화면 버튼은 채우기만). 쓰던 글은 지우지 않는다.
+   */
+  const handleUnderstandingKeep = (line) => {
+    const lead = `앞으로도 이렇게 해 줘: ${line?.text ?? ''}`;
+    typeInput(inputText.trim() ? [inputText, lead].join('\n') : lead);
+    focusInput();
+  };
+
+  /**
+   * [되돌리기](22번 §12) — 이번 턴에 바뀐 기억을 되돌린다. 되돌릴 수 없으면 서버의 이유를 그 줄에 보인다. 함께 되돌린 변경·보관한
+   * 새 기억을 카드에 넘겨 그 줄들도 맞추게 한다.
+   */
+  const handleChangeUndo = async (change) => {
+    try {
+      const restored = await consultContextAPI.restoreChange(change.changeId);
+      onMemoryChanged?.();
+      return {
+        ok: true,
+        archivedContextId: restored?.archivedContextId ?? null,
+        undoneChangeIds: restored?.undoneChangeIds ?? [change.changeId],
+      };
+    } catch (err) {
+      return { ok: false, message: err?.message || '되돌리지 못했어요. 다시 시도해 주세요.' };
+    }
   };
 
   /**
@@ -867,6 +926,7 @@ export default function AiPanel({
       setSending(false);
       setActiveConversationId(null);
       resetTurnState();
+      keepConversation(null); // 지운 대화의 변경 제안을 일정표에 남기지 않는다
       writeInputDraft(inputDraftKey(conversationId, ''), '');
       inputKeyRef.current = inputDraftKey(null, scopeKey);
       setInputText('');
@@ -1322,7 +1382,8 @@ export default function AiPanel({
             {batchState?.status === 'error' && <p className="ai-error">{batchState.message}</p>}
 
             {changeBundles.map((bundle) => (
-              <ChangeBundleCard key={bundle.bundleId} bundle={bundle} onApplied={() => onScheduleApplied?.()} />
+              <ChangeBundleCard key={bundle.bundleId} bundle={bundle} onApplied={() => onScheduleApplied?.()}
+                onClose={(id) => setChangeBundles((prev) => prev.filter((b) => b.bundleId !== id))} />
             ))}
 
             {scheduleSuggestions.map((suggestion) => (
@@ -1332,6 +1393,7 @@ export default function AiPanel({
                 state={scheduleActionState[suggestion.suggestionId]}
                 onApply={(id, payload) => handleScheduleAction(id, 'apply', payload)}
                 onDismiss={(id) => handleScheduleAction(id, 'dismiss')}
+                onClose={(id) => setScheduleSuggestions((prev) => prev.filter((s) => s.suggestionId !== id))}
               />
             ))}
 
@@ -1382,12 +1444,16 @@ export default function AiPanel({
               이해한 내용이 질문보다 먼저다 — "이렇게 알아들었어요"를 보고 나서 다음 질문에 답하는 순서가 자연스럽다.
               두 카드 모두 서버가 실어 줬을 때만 나온다.
             */}
-            {!sending && consultUnderstanding.length > 0 && (
+            {!sending && (consultUnderstanding.length > 0 || consultChanges.length > 0) && (
               <ConsultUnderstandingCard
-                key={`u-${activeConversationId ?? 'new'}-${consultUnderstanding.map((l) => l.id).join(',')}`}
+                key={`u-${activeConversationId ?? 'new'}-${consultUnderstanding.map((l) => l.id).join(',')}-${
+                  consultChanges.map((c) => c.changeId ?? c.oldContextId).join(',')}`}
                 lines={consultUnderstanding}
+                changes={consultChanges}
                 onEdit={handleUnderstandingEdit}
                 onRestate={handleUnderstandingRestate}
+                onUndo={handleChangeUndo}
+                onKeep={handleUnderstandingKeep}
               />
             )}
             {consultQuestion && !sending && (
@@ -1506,6 +1572,15 @@ export default function AiPanel({
                 일정표로 가져오기로 바꾸기
               </Button>
               <Button variant="subtle" size="compact-xs" type="button" aria-label="안내 닫기" onClick={() => setPastedImage(null)}>×</Button>
+            </p>
+          )}
+
+          {activePicked && (
+            <p className="ai-picked-schedule" role="group" aria-label="같이 보낼 일정">
+              <CalendarDays size={13} aria-hidden="true" />
+              <span>{activePicked.label}</span>
+              <Button variant="subtle" color="gray" size="compact-xs" type="button" aria-label="고른 일정 빼기"
+                title="이 일정들을 요청에서 뺍니다" onClick={() => setPickedSchedule(null)}>×</Button>
             </p>
           )}
 

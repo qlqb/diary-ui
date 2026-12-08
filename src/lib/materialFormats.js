@@ -8,12 +8,16 @@
  * hwp는 HWP 5.0만 읽는다. hwpx는 별도 형식이라 둘 다 적는다.
  *
  * sh는 실행하지 않는다 — 실습 자료에 딸려 오는 스크립트를 "무엇을 하는 파일인지" 읽을 텍스트로만 받는다.
+ * XML 문서(xml)도 파싱하지 않고 평문 텍스트로만 읽는다.
+ * JSP 페이지(jsp)도 서버에서 돌리지 않고 텍스트로만 읽는다.
  * C 소스(c)와 C++ 소스·헤더(cpp·cc·cxx·h·hpp)도 같다. 헤더 .h는 C·C++ 공용이다. 컴파일·실행하지 않고 텍스트로만 읽는다.
  */
 export const C_EXTENSIONS = ['c'];
+export const JSP_EXTENSIONS = ['jsp'];
+export const XML_EXTENSIONS = ['xml'];
 export const CPP_EXTENSIONS = ['cpp', 'cc', 'cxx', 'h', 'hpp'];
 
-export const MATERIAL_EXTENSIONS = ['pdf', 'pptx', 'hwp', 'hwpx', 'ipynb', 'sh', ...C_EXTENSIONS, ...CPP_EXTENSIONS];
+export const MATERIAL_EXTENSIONS = ['pdf', 'pptx', 'hwp', 'hwpx', 'ipynb', 'sh', ...C_EXTENSIONS, ...CPP_EXTENSIONS, ...JSP_EXTENSIONS, ...XML_EXTENSIONS];
 
 export const ARCHIVE_EXTENSION = 'zip';
 
@@ -23,10 +27,10 @@ export const MATERIAL_ACCEPT = [...MATERIAL_EXTENSIONS, ARCHIVE_EXTENSION]
   .join(',');
 
 /** 안내 문구에 쓰는 형식 나열. */
-export const MATERIAL_FORMATS_LABEL = 'PDF·PPTX·HWP·HWPX·IPYNB·SH·C·C++';
+export const MATERIAL_FORMATS_LABEL = 'PDF·PPTX·HWP·HWPX·IPYNB·SH·C·C++·JSP·XML';
 
 /** 셸 스크립트·코드를 올려도 되는지 망설이는 사람에게 하는 말. 업로드 안내 옆에 늘 붙는다. */
-export const SHELL_SCRIPT_HINT = '셸 스크립트(.sh)·C·C++ 코드(.c·.cpp·.h 등)는 실행하지 않고 텍스트 자료로만 읽어요';
+export const SHELL_SCRIPT_HINT = '셸 스크립트(.sh)·C·C++·JSP 코드·XML(.c·.cpp·.h·.jsp·.xml 등)는 실행하지 않고 텍스트 자료로만 읽어요';
 export const UPLOAD_FORMATS_LABEL = `${MATERIAL_FORMATS_LABEL} · ZIP(안에 든 파일을 골라서)`;
 
 export function materialExtension(filename) {
@@ -61,6 +65,8 @@ const KIND_BY_CONTENT_TYPE = [
   ['presentation', 'PPTX'],
   ['pdf', 'PDF'],
   ['zip', 'ZIP'],
+  // pptx의 content type(openxmlformats)에도 xml이 들어 있으므로 반드시 presentation 뒤에 둔다.
+  ['xml', 'XML'],
 ];
 
 /** 목록에 보이는 형식 이름. 파일명 확장자를 먼저 보고, 없으면 content type으로 짐작한다. */

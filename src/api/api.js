@@ -1517,10 +1517,14 @@ export const planAPI = {
         return request(`/plans/drafts/${proposalId}/items:regenerate`, { method: 'POST' });
     },
 
-    confirm: (proposalId, { editedItems = null, excludedItemIds = null, title = null, goalSummary = null }) => {
+    /** addedItems: 사용자가 초안에 직접 더한 항목(직접 만들기 요청 모양). 없으면 보내지 않는다. */
+    confirm: (proposalId, { editedItems = null, excludedItemIds = null, title = null, goalSummary = null, addedItems = null }) => {
         return request(`/plans/proposals/${proposalId}/confirm`, {
             method: 'POST',
-            body: JSON.stringify({ editedItems, excludedItemIds, title, goalSummary }),
+            body: JSON.stringify({
+                editedItems, excludedItemIds, title, goalSummary,
+                ...(addedItems && addedItems.length > 0 ? { addedItems } : {}),
+            }),
         });
     },
 
@@ -1875,6 +1879,23 @@ contextAPI.edit = contextAPI.edit ?? ((contextId, { content, kind, topicId, help
     request(`/contexts/${contextId}`, {
         method: 'PATCH', body: JSON.stringify({ content, kind, topicId, help, label }),
     }));
+/*
+ * (2026-12-07, 설계 22번 §7·§12) 지우기는 두 가지다 — archive(이것만 지우기: 같은 말을 다시 하면 다시 기억)와
+ * remove(DELETE, 다시 기억하지 않기: 같은 내용을 저장하지 않음). 있던 기억이 바뀐 일(상담·정리·내가 한 교체·보관·기간·지우기)은
+ * changes로 보고, restoreChange로 되살린다 — 그 기억의 마지막 변경만, 되살려도 겹치지 않을 때만(아니면 409와 이유).
+ */
+contextAPI.archive = contextAPI.archive ?? ((contextId) =>
+    request(`/contexts/${contextId}/archive`, { method: 'POST' }));
+/** 최근 바뀐 기억(새것부터). [{ changeId, action, actor, createdAt, undoneAt, content, newContent, reason, restorable, … }] */
+contextAPI.changes = contextAPI.changes ?? (({ days, limit } = {}) => {
+    const params = new URLSearchParams();
+    if (days != null) params.set('days', String(days));
+    if (limit != null) params.set('limit', String(limit));
+    const query = params.toString();
+    return request(`/contexts/changes${query ? `?${query}` : ''}`);
+});
+contextAPI.restoreChange = contextAPI.restoreChange ?? ((changeId) =>
+    request(`/contexts/changes/${changeId}/restore`, { method: 'POST' }));
 
 // ===== study-memory =====
 /** 프로젝트 사실 카드 — 상담·계획이 받는 것과 같은 "확인된 상태". 읽기 전용(고치기는 contextAPI). */
@@ -1897,5 +1918,8 @@ export const consultContextAPI = {
      * [{ id, kind, question, choices: [{ label, message }] }] — message가 null이면 "직접 말하기"다.
      */
     openingQuestions: () => request('/ai/consult/opening-questions'),
+    /** 상담 카드의 [되돌리기] — 이번 턴에 바뀐 기억을 되돌린다(contextAPI.restoreChange와 같은 경로). */
+    restoreChange: (changeId) =>
+        request(`/contexts/changes/${changeId}/restore`, { method: 'POST' }),
 };
 // ===== /consult-workspace (agent A) =====

@@ -18,6 +18,8 @@ import { addDays, formatDateKo, formatMinutesKo, toIsoDate } from '../../lib/pla
 import ExecutionItemEvidence from './ExecutionItemEvidence.jsx';
 import '../../styles/item-workspace.css';
 import PlanStrategyPanel from './PlanStrategyPanel.jsx';
+import PlanMap from './PlanMap.jsx';
+import { planDates } from '../../lib/planMap.js';
 import { ItemWorkspaceContext } from '../today/itemWorkspaceContext.js';
 import { actionOf } from '../../lib/planItemText.js';
 
@@ -69,11 +71,11 @@ export default function PlanView({ planVersionId, projectTitles = {}, onBack, on
   useEffect(() => { load(); }, [load]);
 
   const todayIso = useMemo(() => toIsoDate(new Date()), []);
+  /** 계획 지도의 칸 — 계획 기간의 하루하루. */
+  const dates = useMemo(() => (plan ? planDates(plan.startDate, plan.endDate) : []), [plan]);
 
   const placed = items.filter((item) => item.scheduledDate);
   const unplaced = items.filter((item) => !item.scheduledDate);
-
-  const doneCount = items.filter((item) => item.status === 'DONE').length;
 
   /** 다음 창이 계획 범위 밖이면 배치할 것이 없으므로 버튼을 숨긴다. */
   const windowStart = plan && todayIso < plan.startDate ? plan.startDate : todayIso;
@@ -138,7 +140,8 @@ export default function PlanView({ planVersionId, projectTitles = {}, onBack, on
       {/* 확정한 계획도 왜 이렇게 짰는지 다시 읽을 수 있어야 한다. 기본은 접어 둔다 — 여기서는 실행이 먼저다. */}
       <PlanStrategyPanel strategy={plan.strategy} projectTitles={projectTitles} defaultOpen={false} />
 
-      <p className="plan-view-progress">이번 계획: {items.length}개 중 {doneCount}개 완료</p>
+      {/* 과목 × 날짜 지도. 맨 위 줄이 예전의 "이번 계획: N개 중 N개 완료"를 맡는다. */}
+      <PlanMap items={items} dates={dates} projectTitles={projectTitles} today={todayIso} />
 
       {error && <p className="error-text">{error}</p>}
 

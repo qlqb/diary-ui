@@ -389,15 +389,15 @@ export default function MainShell({ user, onLogout }) {
   }, []);
 
   /**
-   * AI에게 묻기. 기본은 입력창만 채운다(사용자가 덧붙여야 하는 글 — 예: 「질문」에 답할게요: ).
-   * (2026-11-28) 예전에는 모든 버튼이 입력창만 채웠다. 이제 의도가 분명한 버튼(이어하기·이 자료로 질문·다시 조정 요청 등)은
-   * { send: true }로 바로 보낸다.
+   * AI에게 묻기. 글을 대화 입력창에 옮겨 적기만 한다 — 보내는 것은 사용자다.
+   * (2026-12-02) 11-28부터 의도가 분명한 버튼(이어하기·이 자료로 질문·다시 조정 요청 등)은 바로 보냈는데, 다시 모든 버튼이 채우기만 한다.
    */
-  const ask = useCallback((text, { send = false } = {}) => {
+  const ask = useCallback((text, extra = null) => {
     setAiOpen(true);
     // 좁은 화면에서는 옆 칸(시트)이 대화를 가리고 있다 — 닫아야 채워진 입력창이 보인다.
     setOpenPane(null);
-    setPrefill({ text, send, nonce: Date.now() });
+    // extra.picked: 일정표에서 고른 일정({ executionItemIds, untilDate, label }). 입력창 위에 붙어 그 글과 함께 실려 간다.
+    setPrefill({ text, nonce: Date.now(), picked: extra?.picked ?? null });
   }, []);
 
   /** 입력창을 채우지 않고 대화로 돌아오기만 한다([계속 상담]). 쓰던 글은 그대로다. */
@@ -758,10 +758,14 @@ export default function MainShell({ user, onLogout }) {
               onPatchCard={periodOnSchedule.plan ? periodOnSchedule.patchCard : patchCard}
               onToggleExclude={periodOnSchedule.plan ? periodOnSchedule.toggleExclude : toggleExclude}
               periodPlan={Boolean(periodOnSchedule.plan)}
+              onAddDraftCard={periodOnSchedule.plan && !periodOnSchedule.plan.pending ? periodOnSchedule.addCard : undefined}
               periodNotice={periodNotice}
               onDismissPeriodNotice={() => setPeriodNotice(null)}
               onOpenToday={() => { setPeriodNotice(null); setTab('today'); }}
               onOpenAi={() => setAiOpen(true)}
+              onAsk={ask}
+              /* 일정표의 겹쳐 보기 줄에서 변경 제안을 적용했다 — 오늘 화면 등도 새 사실을 봐야 한다. */
+              onChangesApplied={refreshAll}
               onItemDeleted={rememberDeleted}
               refreshToken={refreshToken}
               projectTitles={projectTitles}
@@ -820,6 +824,7 @@ export default function MainShell({ user, onLogout }) {
             // 강도를 바꿔 다시 짜거나 이전 초안으로 되돌리면 초안 id가 바뀐다 — 검토 화면의 상태를 새 초안으로 다시 시작한다.
             key={periodOnSchedule.plan.draft.proposalId}
             draft={periodOnSchedule.plan.draft}
+            addedItems={periodOnSchedule.addedItems}
             projectTitles={projectTitles}
             todayIso={today}
             onConfirmed={() => {
@@ -936,7 +941,7 @@ export default function MainShell({ user, onLogout }) {
           onChanged={refreshAll}
           /* 이미 이 항목으로 같이 공부 중이면(공부 칸의 [자세히]로 열었다) 들어가는 버튼을 보이지 않는다. */
           onStudy={study?.kind === 'item' && study.id === workspaceItemId ? null : studyItem}
-          onAskAi={(text, opts) => { setWorkspaceItemId(null); ask(text, opts); }}
+          onAskAi={(text) => { setWorkspaceItemId(null); ask(text); }}
         />
       )}
     </div>

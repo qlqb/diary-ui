@@ -98,6 +98,8 @@ export default function CommitmentSection({
 
               {editingId === commitment.commitmentId && (
                 <CommitmentForm
+                  // 격자에서 길이를 바꾸면 version이 오른다 — 열려 있던 폼이 옛 시각을 들고 있다가 저장으로 되돌리지 않게 새로 연다.
+                  key={commitment.version}
                   initial={commitment}
                   busy={busy}
                   onCancel={() => onEdit?.(null)}

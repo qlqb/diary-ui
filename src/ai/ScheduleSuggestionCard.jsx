@@ -16,7 +16,7 @@ import { useState } from 'react';
 import { Check, MapPin, Repeat, X } from 'lucide-react';
 import { formatDateShort, toHHmm } from '../lib/datetime.js';
 
-import { Badge, Button, TextInput } from '@mantine/core';
+import { ActionIcon, Badge, Button, TextInput } from '@mantine/core';
 import { TimeInput } from '@mantine/dates';
 const WEEKDAYS = [
   ['MONDAY', '월'], ['TUESDAY', '화'], ['WEDNESDAY', '수'], ['THURSDAY', '목'],
@@ -203,7 +203,7 @@ function isApplicable(kind, payload) {
   );
 }
 
-export default function ScheduleSuggestionCard({ suggestion, state, onApply, onDismiss }) {
+export default function ScheduleSuggestionCard({ suggestion, state, onApply, onDismiss, onClose = null }) {
   const [editing, setEditing] = useState(false);
   const [draft, setDraft] = useState(suggestion.payload ?? {});
 
@@ -218,7 +218,16 @@ export default function ScheduleSuggestionCard({ suggestion, state, onApply, onD
   if (resolved) {
     return (
       <div className="ai-schedule-card is-resolved">
-        <p className="ai-schedule-title">{draft.title}</p>
+        {/* 결과는 남겨 두고, 다 봤으면 [X]로 대화에서 치운다. 화면에서만 치우는 것이라 넣은 일정은 그대로다. */}
+        <div className="ai-schedule-head">
+          <span className="ai-schedule-title">{draft.title}</span>
+          {onClose && (
+            <ActionIcon variant="subtle" color="gray" size="sm" type="button" className="ai-card-close"
+              title="이 카드 닫기" aria-label="이 카드 닫기" onClick={() => onClose(suggestion.suggestionId)}>
+              <X size={14} />
+            </ActionIcon>
+          )}
+        </div>
         <p className="ai-schedule-resolved">
           {state.status === 'applied' ? '일정에 넣었어요.' : '넣지 않았어요.'}
         </p>

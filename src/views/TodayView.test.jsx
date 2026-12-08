@@ -225,8 +225,8 @@ describe('다시 잡기 검토', () => {
       expect.objectContaining({ reason: '다시 잡기: 기상 늦음' })));
   });
 
-  // (2026-11-28) 예전에는 입력창만 채웠다. 이제 바로 보내라고({ send: true }) 넘긴다. 초안은 여전히 확인 뒤에만 적용된다.
-  it('AI에게 다시 조정 요청은 바로 보내도록 넘기고, 여기서 일정을 바꾸지 않는다', async () => {
+  // (2026-12-02) 부탁할 글만 넘긴다 — 대화 입력창에 적히고, 보내는 것은 사용자다(11-28~12-02 사이에는 바로 보내라고 넘겼다).
+  it('AI에게 다시 조정 요청은 부탁할 글만 넘기고, 여기서 일정을 바꾸지 않는다', async () => {
     freezeAt(15, 40);
     const user = userEvent.setup();
     const onAsk = vi.fn();
@@ -238,7 +238,7 @@ describe('다시 잡기 검토', () => {
     expect(onAsk).toHaveBeenCalledTimes(1);
     expect(onAsk.mock.calls[0][0]).toContain('남은 오늘을 다시 잡아줘');
     expect(onAsk.mock.calls[0][0]).toContain('17:00');
-    expect(onAsk.mock.calls[0][1]).toEqual({ send: true });
+    expect(onAsk.mock.calls[0]).toHaveLength(1);
     expect(executionItemAPI.move).not.toHaveBeenCalled();
   });
 });
@@ -493,7 +493,7 @@ describe('반복 일정 반영', () => {
       expect(screen.getByText('진행 중')).toBeInTheDocument();
       expect(screen.getByText('14:00–17:00')).toBeInTheDocument();
       // 수업 중인데 "지금 웹서버 과제 하세요"가 뜨면 앱을 못 믿게 된다.
-      expect(document.querySelector('.focus-slot')).toBeNull();
+      expect(document.querySelector('.now-card')).toBeNull();
     });
 
     it('접힌 실행 조각은 사라지지 않고 남은 오늘로 내려간다', () => {
@@ -597,7 +597,7 @@ describe('일회성 약속', () => {
     renderToday([untimed(7, '웹서버 과제')], { commitments: [meetup()] });
 
     expect(screen.getByText('진행 중')).toBeInTheDocument();
-    expect(document.querySelector('.focus-slot')).toBeNull();
+    expect(document.querySelector('.now-card')).toBeNull();
     // 접힌 항목은 사라지지 않는다.
     expect(screen.getByText('웹서버 과제')).toBeInTheDocument();
   });
@@ -651,11 +651,61 @@ describe('이동 액션', () => {
     renderToday([timed(2, '진행 중인 일', '15:30', '16:10')]);
 
     expect(screen.queryByRole('button', { name: '미루기' })).not.toBeInTheDocument();
+    // 진행 중인 칸은 지금 카드다 — 이동은 [다른 기록] 안에 있다.
+    await user.click(screen.getByRole('button', { name: '다른 기록' }));
     await user.click(screen.getByRole('button', { name: '이동' }));
 
     expect(screen.getByRole('button', { name: '오늘 뒤로' })).toBeInTheDocument();
     expect(screen.getByRole('button', { name: '내일로' })).toBeInTheDocument();
     expect(screen.getByLabelText('옮길 날짜')).toBeInTheDocument();
+  });
+});
+
+/**
+ * (2026-12-06) 「지금」의 주인공은 지금 카드다. 카드 자체의 규칙은 views/today/NowCard.test.jsx가 고정하고,
+ * 여기서는 오늘 화면이 무엇을 카드로 세우고 "다음"에 무엇을 넘기는지만 본다.
+ */
+describe('지금 카드', () => {
+  it('진행 중인 칸이 지금 카드로 서고, 다음 공부 칸과 그 사이를 말한다', () => {
+    freezeAt(15, 40);
+    renderToday([timed(2, '진행 중인 일', '15:30', '16:10'), timed(3, '영어 복습', '16:30', '17:00')]);
+
+    expect(screen.getByRole('article', { name: '지금 · 진행 중인 일' })).toBeInTheDocument();
+    expect(document.querySelector('.now-card-next')).toHaveTextContent('16:30 영어 복습 — 20분 쉬고');
+  });
+
+  it('다음이 수업이면 수업 이름과 장소를 말한다', () => {
+    freezeAt(15, 40);
+    renderToday([timed(2, '진행 중인 일', '15:30', '16:10')], {
+      occurrences: [{
+        routineId: 9, courseId: null, title: '웹서버 수업', location: '3-218',
+        startAt: `${TODAY_STRING}T16:10:00`, endAt: `${TODAY_STRING}T18:00:00`, moved: false,
+      }],
+    });
+
+    expect(document.querySelector('.now-card-next')).toHaveTextContent('16:10 웹서버 수업 · 3-218 — 바로 이어서');
+  });
+
+  it('과목이 있는 칸은 과목과 내용으로 나눠 세운다', () => {
+    freezeAt(15, 40);
+    renderToday([timed(2, '자료구조 · 힙 정리', '15:30', '16:10', { courseId: 3 })], { projectTitles: { 3: '자료구조' } });
+
+    const card = screen.getByRole('article', { name: '지금 · 자료구조 · 힙 정리' });
+    expect(card.querySelector('.now-card-subject')).toHaveTextContent('자료구조');
+    expect(card.querySelector('.now-card-detail')).toHaveTextContent('힙 정리');
+  });
+
+  it('카드의 [완료]는 기존 완료 액션을 그대로 부른다', async () => {
+    freezeAt(15, 40);
+    executionItemAPI.complete.mockResolvedValue({});
+    const user = userEvent.setup();
+    const onRefresh = vi.fn();
+    renderToday([timed(2, '진행 중인 일', '15:30', '16:10')], { onRefresh });
+
+    await user.click(screen.getByRole('button', { name: '완료' }));
+
+    await waitFor(() => expect(executionItemAPI.complete).toHaveBeenCalledWith(2, 0, {}));
+    expect(onRefresh).toHaveBeenCalled();
   });
 });
 

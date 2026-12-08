@@ -235,6 +235,19 @@ describe('처리 결과', () => {
     expect(screen.queryByRole('button', { name: /적용$/ })).not.toBeInTheDocument();
   });
 
+  // (2026-12-02) 결과는 남겨 두되, 다 봤으면 치울 수 있다. 처리 전 카드에는 X가 없다([적용 안 함]이 그 자리다).
+  it('처리한 카드는 X로 치울 수 있다', async () => {
+    const onClose = vi.fn();
+    renderCard(commitment(), { state: { status: 'applied' }, onClose });
+    await userEvent.setup().click(screen.getByRole('button', { name: '이 카드 닫기' }));
+    expect(onClose).toHaveBeenCalledWith(commitment().suggestionId);
+  });
+
+  it('처리 전 카드에는 닫기 X가 없다', () => {
+    renderCard(commitment(), { onClose: vi.fn() });
+    expect(screen.queryByRole('button', { name: '이 카드 닫기' })).not.toBeInTheDocument();
+  });
+
   it('거절하면 넣지 않았다고 말한다', () => {
     renderCard(commitment(), { state: { status: 'dismissed' } });
 

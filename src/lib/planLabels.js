@@ -211,16 +211,6 @@ export const DEADLINE_SOURCE_DETAIL = {
   USER: '직접 정함',
 };
 
-/**
- * 가능한 시간을 무엇으로 잡았는가. 등록된 일정이 없어서 가정한 것과 일정을 못 읽은 것은 다른 사실이다 —
- * 이 문구는 "일정이 없다"는 것을 서버가 확인했을 때만 쓴다. 조회가 안 된 경우의 문구는 화면이 따로 가진다.
- */
-export const AVAILABILITY_BASIS_NOTE = {
-  // 수업·약속은 이미 빼고 계산한다. 모르는 것은 "언제 공부할 수 있는가"다(2026-11-28: 방금 넣은 수업을 못 본 것처럼 읽혔다).
-  ALL_ASSUMED: '공부할 수 있는 시간을 아직 몰라서 수업·약속을 뺀 기본 시간대로 가정했어요',
-  PARTLY_ASSUMED: '일부 시간대는 공부할 수 있는지 몰라 기본 시간대로 가정했어요',
-};
-
 /** 마감을 시각과 출처로 나눠 돌려준다. 마감이 없으면 null — 화면은 "마감 미확인"이라고 말한다. */
 export function describeDeadline(deadlineAt, classAt = null, source = null) {
   if (!deadlineAt) return null;
@@ -259,9 +249,7 @@ export function draftCoverageNotice(draft, formatMinutes = (m) => `${m}분`) {
   if (notReviewed > 0) parts.push(`프로젝트 ${notReviewed}개는 검토하지 못했어요`);
   if (undecided > 0) parts.push(`${undecided}개는 아직 정하지 못했어요`);
   if (excluded > 0) parts.push(`${excluded}개는 이번에 뺐어요`);
-  if (draft.availabilityBasis === 'ALL_ASSUMED' || draft.availabilityBasis === 'PARTLY_ASSUMED') {
-    parts.push('가능한 시간은 가정 · 배치는 임시');
-  }
+  // (2026-12-07) "가능한 시간은 가정 · 배치는 임시"를 걷었다 — 2026-11-29부터 시각은 계획 AI가 대화를 보고 정한다(기본 시간대 가정 아님).
   if (draft.freshness?.state === 'STALE') parts.push('최신 답변 반영 전');
   return parts.join(' · ');
 }

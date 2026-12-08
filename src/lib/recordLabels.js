@@ -31,3 +31,18 @@ export const SUPPORT_OPTIONS = Object.freeze([
 export const SUPPORT_LABEL = Object.freeze(
   Object.fromEntries(SUPPORT_OPTIONS.map((o) => [o.level, o.label])),
 );
+
+/** 낙관적 잠금이 걸린 응답. 자동 재시도 대신 사람에게 넘긴다 — 목록이 이미 다르기 때문이다. */
+const VERSION_CONFLICT = 'E409_004';
+
+/**
+ * 기록이 실패했을 때 그 자리에 남기는 문구. 버전 충돌만 따로 말한다 — 다시 눌러도 같은 결과라서, "잠시 후 다시"는
+ * 거짓말이 된다. 사용자가 할 일은 재시도가 아니라 새로고침이다.
+ * (2026-12-06 ExecutionRow에서 옮겼다 — 실행 줄의 트레이와 지금 카드의 [완료]가 같은 말을 쓴다.)
+ */
+export function recordFailureMessage(result) {
+  if (result?.code === VERSION_CONFLICT) {
+    return '목록이 바뀌었어요. 새로고침 후 다시 기록해 주세요';
+  }
+  return result?.message || '기록하지 못했어요. 잠시 후 다시 시도해 주세요.';
+}

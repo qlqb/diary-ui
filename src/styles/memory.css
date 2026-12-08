@@ -30,6 +30,14 @@
 }
 .memory-stale p { margin: 0; }
 .memory-stale-actions { display: flex; flex-wrap: wrap; gap: 6px; margin-top: 6px !important; }
+/* (2026-12-07) 최근 바뀐 기억 · 지난 기간(접힘). 바뀐 일은 점선 테두리로 지금 기억과 구분한다 — 색은 쓰지 않는다. */
+.memory-change { border-style: dashed; }
+.memory-more { margin-top: 6px; }
+.memory-past-head {
+  display: inline-flex; align-items: center; gap: 4px; margin: 0 0 4px; padding: 0;
+  border: 0; background: none; cursor: pointer; font: inherit; font-size: 15px; font-weight: 650; color: var(--ws-text);
+}
+.memory-past-head:focus-visible { outline: 2px solid var(--ws-accent); outline-offset: 2px; border-radius: 4px; }
 
 @media (prefers-reduced-motion: reduce) {
   .memory-view * { transition: none !important; animation: none !important; }

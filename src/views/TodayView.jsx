@@ -30,8 +30,10 @@ import { formatDateKo, formatMinutes, minutesOf, nowMinutes, toHHmm, todayString
 import { assignmentAPI, executionItemAPI } from '../api/api.js';
 import { dueWithin, formatDueWithWeekday, isOverdue } from '../lib/analysisLabels.js';
 import TodayClassCheck from './classcheck/TodayClassCheck.jsx';
+import NowCard from './today/NowCard.jsx';
 import { placementNote } from '../lib/placementNote.js';
 import { precededByLabel } from '../lib/precededBy.js';
+import { splitTitle } from '../lib/planItemText.js';
 
 import { Button, Checkbox, TextInput } from '@mantine/core';
 export default function TodayView({
@@ -159,6 +161,21 @@ export default function TodayView({
   // 보류와 완료는 같은 "끝난 것"이 아니다 — 보류는 되돌릴 수 있는 상태이므로 따로 보여준다.
   const held = finished.filter((i) => i.status === 'HOLD');
   const done = finished.filter((i) => i.status !== 'HOLD');
+
+  /*
+   * 지금 카드 맨 아래 "다음" 한 줄의 재료. classifyTimeline의 nextTimed(지금 뒤에 시작하는 첫 일정 — 공부든
+   * 수업·약속이든)를 그대로 쓴다. 지금 칸은 이미 시작했으니 여기에 들지 않는다. 사이(쉬는 시간)는 카드가 센다.
+   * 공부 칸이면 카드와 같은 모양(과목 · 내용)으로, 수업·약속이면 이름 · 장소로.
+   */
+  const nowNext = useMemo(() => {
+    if (!nextTimed) return null;
+    const nextItem = nextTimed.kind === 'EXECUTION'
+      ? (items ?? []).find((i) => `EXECUTION:${i.executionItemId}` === nextTimed.key) : null;
+    const { subject, detail } = nextItem
+      ? splitTitle(nextItem, projectTitles ?? {})
+      : { subject: nextTimed.title, detail: nextTimed.locationText };
+    return { startAt: nextTimed.startAt, startMinutes: nextTimed.startMinutes, subject, detail };
+  }, [nextTimed, items, projectTitles]);
 
 
   // 오늘 새로 만들자는 초안만 이 화면에 ghost로 놓는다. 다른 날짜 것은 일정 화면이 맡는다.
@@ -320,7 +337,14 @@ export default function TodayView({
               <TimeBlockRow key={entry.key} entry={entry} running />
             ))}
 
-            {shownFocus && <Row item={shownFocus} {...rowProps} highlight />}
+            {/* (2026-12-06) 예전에는 실행 줄 하나를 강조해 세웠다. 이제 지금 카드다 — 과목·내용이 주인공이고,
+                버튼은 완료·같이 공부·다른 기록 셋(나머지 기록은 [다른 기록] 안). */}
+            {shownFocus && (
+              <NowCard key={shownFocus.executionItemId} item={shownFocus} projectTitles={projectTitles ?? {}}
+                now={now} next={nowNext} onAction={handleAction} busy={busyId === shownFocus.executionItemId}
+                adjustment={adjustmentFor(draft, shownFocus.executionItemId)}
+                onAdjustmentPatch={onPatchCard} onAdjustmentExclude={onToggleExclude} />
+            )}
 
             {/* 지금 할 것이 있으면 그 줄이 주인공이므로 한 줄 띠로만 알리고, 지금 자리가 비어
                 있으면 이 안내가 곧 "지금"의 내용이다. 어느 쪽이든 "지금 잡힌 것이 없어요"로
@@ -377,7 +401,7 @@ export default function TodayView({
               today={today}
               onClose={() => setRescheduling(false)}
               onApplied={onRefresh}
-              onAskAi={(text, opts) => { setRescheduling(false); onAsk?.(text, opts); }}
+              onAskAi={(text) => { setRescheduling(false); onAsk?.(text); }}
             />
           )}
 
@@ -475,26 +499,23 @@ export default function TodayView({
 
 /** 초안 겹치기와 프로젝트 이름표를 붙여 ExecutionRow를 그린다. */
 function Row({
-  item, projectTitles, draft, onPatchCard, onToggleExclude, onAction, busyId, highlight, compact, onOpenSource,
+  item, projectTitles, draft, onPatchCard, onToggleExclude, onAction, busyId, compact, onOpenSource,
   afterLabelOf = null,
 }) {
   const adjustment = adjustmentFor(draft, item.executionItemId);
   return (
-    <div className={highlight ? 'focus-slot' : undefined}>
-      <ExecutionRow
-        onOpenSource={onOpenSource}
-        item={item}
-        projectTitle={item.courseId ? projectTitles?.[item.courseId] : null}
-        adjustment={adjustment}
-        onAdjustmentPatch={onPatchCard}
-        onAdjustmentExclude={onToggleExclude}
-        onAction={onAction}
-        busy={busyId === item.executionItemId}
-        compact={compact}
-        afterLabel={afterLabelOf ? afterLabelOf(item) : null}
-        studyEntry={Boolean(highlight)}
-      />
-    </div>
+    <ExecutionRow
+      onOpenSource={onOpenSource}
+      item={item}
+      projectTitle={item.courseId ? projectTitles?.[item.courseId] : null}
+      adjustment={adjustment}
+      onAdjustmentPatch={onPatchCard}
+      onAdjustmentExclude={onToggleExclude}
+      onAction={onAction}
+      busy={busyId === item.executionItemId}
+      compact={compact}
+      afterLabel={afterLabelOf ? afterLabelOf(item) : null}
+    />
   );
 }
 

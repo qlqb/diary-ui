@@ -17,7 +17,7 @@
  */
 
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
-import { ChevronDown, ChevronRight, Clock3, MoreHorizontal, Pencil } from 'lucide-react';
+import { ChevronDown, ChevronRight, Clock3, MoreHorizontal, Pencil, RotateCcw } from 'lucide-react';
 import { planAPI, schedulePreviewAPI, topicAPI } from '../../api/api.js';
 import { PLAN_INTENSITY_LABEL } from '../../types/execution.js';
 import { formatDateKo, formatMinutes } from '../../lib/planTime.js';
@@ -43,6 +43,7 @@ import PlanItemDetail from './PlanItemDetail.jsx';
 import PlanMaterialSelection from './PlanMaterialSelection.jsx';
 import PlanWeekPreview from './PlanWeekPreview.jsx';
 import UnplacedTray from '../../components/UnplacedTray.jsx';
+import useDeleteKey from '../../lib/useDeleteKey.js';
 import { formatSlot } from '../../lib/unplacedSlot.js';
 
 import { Badge, Button, Checkbox, TextInput } from '@mantine/core';
@@ -102,6 +103,11 @@ export default function PlanDraftReview({
    */
   stale = false, staleReasons = [], remaking = false, remakeStageLabel = null, onRemake = null, outcome = null,
   onAnswerQuestion = null, onContinueConsult = null,
+  /**
+   * 일정표에서 이 초안에 직접 더한 항목(2026-12-06). 이 화면은 고치지 않고 보여 주기만 하며, 확정할 때 함께 싣는다 —
+   * 서랍에서 확정해도 일정표에서 더한 것이 빠지지 않게.
+   */
+  addedItems = [],
 }) {
   /*
    * 검토 상태(제목·항목 포함/제외)는 서버 초안에 붙어 온다(draft.reviewState). 새로고침·탭 이동 뒤에도 같은 초안이면 그대로
@@ -490,6 +496,49 @@ export default function PlanDraftReview({
     });
   }, []);
 
+  /*
+   * 줄을 눌러 고르고 Delete로 뺀다. 빼는 것은 체크를 푸는 것과 같다(확정할 때 제외 목록으로만 간다) — 다른 점은 줄이
+   * 목록에서 접히고 그 자리에 「뺐어요 · 되돌리기」 한 줄이 남는다는 것이다. 되돌리기가 바로 그 자리에 있어야 무엇을
+   * 뺐는지 찾지 않고 되돌린다. 그 한 줄은 이 초안을 보는 동안 남는다(사라지는 안내가 아니다).
+   */
+  const [selectedId, setSelectedId] = useState(null);
+  const [removed, setRemoved] = useState(() => new Set());
+  const rootRef = useRef(null);
+
+  /** 화면에 보이는 순서대로의 항목 id — 뺀 다음 고를 줄(바로 아래 줄)을 찾는 데 쓴다. */
+  const visibleOrder = useCallback(() => [...(rootRef.current?.querySelectorAll('[data-plan-item-id]') ?? [])]
+    .map((el) => Number(el.dataset.planItemId)), []);
+
+  const removeSelected = useCallback(() => {
+    const id = selectedId;
+    if (id == null) return;
+    const order = visibleOrder();
+    const at = order.indexOf(id);
+    const next = at >= 0 ? (order[at + 1] ?? order[at - 1] ?? null) : null;
+    setExcluded((prev) => new Set(prev).add(id));
+    setRemoved((prev) => new Set(prev).add(id));
+    setSelectedId(next);
+  }, [selectedId, visibleOrder]);
+
+  const undoRemove = useCallback((id) => {
+    setRemoved((prev) => { const n = new Set(prev); n.delete(id); return n; });
+    setExcluded((prev) => { const n = new Set(prev); n.delete(id); return n; });
+    setSelectedId(id);
+  }, []);
+
+  useDeleteKey({ active: selectedId != null, onDelete: removeSelected, onEscape: () => setSelectedId(null) });
+
+  /* 항목 줄 밖을 누르면 고른 것을 푼다 — 고른 채로 남아 있으면 다른 곳에서 누른 Delete가 엉뚱하게 줄을 뺀다. */
+  useEffect(() => {
+    if (selectedId == null) return undefined;
+    const onDown = (e) => {
+      if (!(e.target instanceof Element) || !e.target.closest('[data-plan-item-id]')
+        || !rootRef.current?.contains(e.target)) setSelectedId(null);
+    };
+    document.addEventListener('mousedown', onDown);
+    return () => document.removeEventListener('mousedown', onDown);
+  }, [selectedId]);
+
   /**
    * 조각만 다시 만든다. 판단은 서버가 그대로 두고, 표식이 가리키는 항목만 뺀다.
    *
@@ -506,6 +555,8 @@ export default function PlanDraftReview({
       // 제외 체크는 이번 조각 목록에만 의미가 있다. 새 조각에 옛 id를 들고 있으면
       // 엉뚱한 항목이 빠진 채 확정된다.
       setExcluded(new Set());
+      setRemoved(new Set());
+      setSelectedId(null);
       setMinutesEdits(new Map());
       setPreview(null);
       if (note) setToast(note);
@@ -643,6 +694,7 @@ export default function PlanDraftReview({
       });
       const plan = await planAPI.confirm(proposalId, {
         excludedItemIds: [...excluded],
+        ...(addedItems.length > 0 ? { addedItems } : {}),
         editedItems: editedItems.length > 0 ? editedItems : null,
         title: title.trim() || current.suggestedTitle,
         goalSummary: current.goalSummary,
@@ -715,7 +767,7 @@ export default function PlanDraftReview({
   }
 
   return (
-    <div className="plan-draft">
+    <div className="plan-draft" ref={rootRef}>
       <div className="plan-draft-head">
         {/* 이름은 제목 자리에서 바로 고친다 — 따로 입력칸 한 줄을 두지 않는다. */}
         <label className="plan-title-inline">
@@ -836,14 +888,42 @@ export default function PlanDraftReview({
         </div>
       )}
 
+      {addedItems.length > 0 && (
+        <div className="plan-group plan-group-added">
+          <div className="plan-group-head">
+            <span className="plan-group-title">일정표에서 직접 더한 항목 {addedItems.length}개</span>
+          </div>
+          <ul className="plan-group-items">
+            {addedItems.map((a) => (
+              <li key={`${a.scheduledStartAt}-${a.title}`} className="plan-item">
+                <div className="plan-item-row">
+                  <span className="plan-item-tag">직접</span>
+                  <span className="plan-item-title">{a.title}</span>
+                  <span className="plan-item-brief">
+                    {formatEstimate(a.expectedMinutes)} · <Clock3 size={12} />
+                    {formatSpan(a.scheduledStartAt, a.scheduledEndAt)}
+                  </span>
+                </div>
+              </li>
+            ))}
+          </ul>
+          <p className="hint">확정하면 이 초안과 함께 들어가요. 빼거나 옮기려면 일정표에서 고쳐 주세요.</p>
+        </div>
+      )}
+
       {adjustments.length > 0 && (
         <div className="plan-group plan-group-adjustments">
           <div className="plan-group-head">
             <span className="plan-group-title">이미 있던 항목의 변경 {adjustments.length}개</span>
           </div>
           <ul className="plan-group-items">
-            {adjustments.map((item) => (
-              <li key={item.proposalItemId} className="plan-item">
+            {adjustments.map((item) => (removed.has(item.proposalItemId) && excluded.has(item.proposalItemId) ? (
+              <RemovedRow key={item.proposalItemId} title={item.beforeTitle ?? item.title}
+                onUndo={() => undoRemove(item.proposalItemId)} />
+            ) : (
+              <li key={item.proposalItemId} data-plan-item-id={item.proposalItemId}
+                className={`plan-item${selectedId === item.proposalItemId ? ' is-selected' : ''}`}
+                onMouseDown={() => setSelectedId(item.proposalItemId)}>
                 <label>
                   <Checkbox size="xs" checked={!excluded.has(item.proposalItemId)}
                     onChange={() => toggleItem(item.proposalItemId)} />
@@ -860,7 +940,7 @@ export default function PlanDraftReview({
                 </label>
                 {item.reason && <p className="plan-item-reason">{item.reason}</p>}
               </li>
-            ))}
+            )))}
           </ul>
           <p className="hint">체크를 풀면 그 변경만 빠지고 기존 항목은 그대로 남아요.</p>
         </div>
@@ -871,6 +951,10 @@ export default function PlanDraftReview({
           key={group.key}
           group={group}
           excluded={excluded}
+          removed={removed}
+          selectedId={selectedId}
+          onSelect={setSelectedId}
+          onUndoRemove={undoRemove}
           collapsed={collapsed.has(group.key)}
           placedById={placedById}
           unplacedById={unplacedById}
@@ -1077,6 +1161,7 @@ function PlanDraftGroup({
   onSkipThisTime = null, detailAll = false, detailOpen = new Set(), onToggleDetail = null, topicIdOf = null,
   minutesOf = (item) => item.expectedMinutes || 0, minutesEdits = new Map(), minutesOpen = new Set(),
   onToggleMinutes = null, onEditMinutes = null, volumeFactOf = null, onKeepVolume = null, afterLabelOf = null,
+  removed = new Set(), selectedId = null, onSelect = null, onUndoRemove = null,
 }) {
   const groupMinutes = group.items
     .filter((item) => !excluded.has(item.proposalItemId))
@@ -1132,9 +1217,14 @@ function PlanDraftGroup({
             else if (later) when = '이번 주 이후';
             else if (item.placementType !== 'UNSCHEDULED' && item.targetDate) when = formatDateKo(item.targetDate);
             const volume = volumeFactOf && !excluded.has(id) ? volumeFactOf(item) : null;
+            if (removed.has(id) && excluded.has(id)) {
+              return <RemovedRow key={id} title={item.title} onUndo={() => onUndoRemove?.(id)} />;
+            }
+            const selected = selectedId === id;
             return (
-            <li key={id} className={`plan-item${open ? ' is-open' : ''}`}>
-              <div className="plan-item-row">
+            <li key={id} data-plan-item-id={id}
+              className={`plan-item${open ? ' is-open' : ''}${selected ? ' is-selected' : ''}`}>
+              <div className="plan-item-row" onMouseDown={() => onSelect?.(id)}>
                 <Checkbox size="xs"
                   aria-label={item.title}
                   checked={!excluded.has(id)}
@@ -1155,6 +1245,7 @@ function PlanDraftGroup({
                   </span>
                   {open ? <ChevronDown size={14} /> : <ChevronRight size={14} />}
                 </button>
+                {selected && <span className="plan-item-delete-hint" aria-hidden="true"><kbd>Delete</kbd> 빼기</span>}
               </div>
 
               {/* 분량이 그 자리의 평소 크기보다 크면 항목 바로 아래에 사실 → 제안 → (가끔) 관점. 펼치지 않아도 보인다. */}
@@ -1294,6 +1385,20 @@ function PlanDraftGroup({
         </ul>
       )}
     </div>
+  );
+}
+
+/**
+ * Delete로 뺀 줄이 있던 자리. 무엇을 뺐는지와 되돌리기만 둔다 — 되돌리면 같은 자리에 원래 줄이 다시 선다.
+ */
+function RemovedRow({ title, onUndo }) {
+  return (
+    <li className="plan-item plan-item-removed" role="status">
+      <span className="plan-item-removed-text">「{title}」 뺐어요</span>
+      <Button variant="default" size="xs" type="button" onClick={onUndo}>
+        <RotateCcw size={12} /> 되돌리기
+      </Button>
+    </li>
   );
 }
 
