@@ -1,6 +1,6 @@
 # MAP — diary-ui 화면 색인
 
-`src/views/` 101개 파일(테스트 포함)을 디렉터리 = 기능 그룹으로 묶었다. 파일 나열 대신 그룹의 역할과 진입점만 적는다.
+`src/views/` 125개 파일(테스트 포함)을 디렉터리 = 기능 그룹으로 묶었다. 파일 나열 대신 그룹의 역할과 진입점만 적는다.
 구조는 [ARCHITECTURE](ARCHITECTURE.md), 화면↔API는 [UI-CONTRACT](UI-CONTRACT.md), 규칙은 [CONVENTIONS](CONVENTIONS.md).
 백엔드 쪽 지도는 diary-api `docs/context/MAP.md`.
 
@@ -11,16 +11,17 @@
 | 그룹 (파일 수) | 탭 | 맡는 것 | 진입점 |
 |---|---|---|---|
 | `views/` 최상위 (4) | 오늘·기록 | 오늘 실행 목록 · 수행 기록·조정 이력 | `TodayView`, `RecordView` |
-| `views/today/` (4) | 오늘 | 항목 작업 공간(시작 도움·메모), 남은 오늘 다시 짜기 | `ItemWorkspace`, `ReschedulePanel` |
+| `views/today/` (6) | 오늘 | 지금 카드, 항목 작업 공간(시작 도움·메모), 남은 오늘 다시 짜기 | `NowCard`, `ItemWorkspace`, `ReschedulePanel` |
 | `views/classcheck/` (5) | 오늘·프로젝트 | 수업 회차 확인 카드·패널 | `TodayClassCheck`, `ClassCheckPanel` |
 | `views/materials/` (18) | 자료 | 자료함·업로드·분석 묶음·분석 현황·연결 제안 | `MaterialsView` |
 | `views/projects/` (18) | 프로젝트 | 프로젝트 목록·작업 공간(교재·과제·학습 기억·자료 정리) | `ProjectsView`, `ProjectWorkspace` |
 | `views/learning/` (15) | 프로젝트 | 학습 지도·항목 상세·구조 편집·자료 주차·자기 점검 | `ProjectLearningMap`, `StructureEditor` |
 | `views/memory/` (2) | 프로젝트 | AI가 이해한 내 상황(user_contexts) 보기·고치기 | `MemoryView` |
-| `views/plan/` (30) | 계획 | 계획 만들기·초안 검토·말한 범위·근거·주간 미리보기·확정 계획 | `PlanCreateView`, `PlanView` |
-| `views/schedule/` (12) | 일정 | 주간 격자·반복 일정·예외·1회성 약속 | `ScheduleView` |
+| `views/plan/` (34) | 계획 | 계획 만들기·초안 검토·말한 범위·근거·주간 미리보기·확정 계획·계획 지도 | `PlanCreateView`, `PlanView` |
+| `views/schedule/` (21) | 일정 | 주간 격자·반복 일정·예외·1회성 약속·고른 일정 다시 배치·변경 제안 겹쳐 보기·관계 말풍선 | `ScheduleView` |
+| `views/study/` (2) | (셸 상태) | 같이 공부: 그 과목 대화 옆의 공부 칸 | `StudyPane` |
 
-합계 101 = 4 + 4 + 5 + 15 + 18 + 15 + 2 + 26 + 12. 대조: `bash scripts/check-context-layer.sh`.
+합계 125 = 4 + 6 + 5 + 18 + 18 + 15 + 2 + 34 + 21 + 2. 대조: `bash scripts/check-context-layer.sh`.
 
 ## views 밖
 
