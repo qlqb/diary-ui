@@ -13,10 +13,14 @@ import DraftRow from '../../components/DraftRow.jsx';
 import UnplacedTray from '../../components/UnplacedTray.jsx';
 import { trayHandlersOf, trayItemsOf } from '../../ai/unplacedDraft.js';
 import ExecutionRow from '../../components/ExecutionRow.jsx';
+import RelationNotice from '../../components/RelationNotice.jsx';
+import { RELATION_BASIS_LABEL, relationLine, relationNoticeOf, withoutRelationIssues } from '../../lib/relations.js';
+import RelationBubble from '../../components/RelationBubble.jsx';
+import { askText, canSearch, entryOf, factLine, markText, syncEntries } from '../../lib/relationBubble.js';
 import { adjustmentFor } from '../../ai/useProposalDraft.js';
 import RoutineSection from './RoutineSection.jsx';
 import CommitmentSection from './CommitmentSection.jsx';
-import { commitmentAPI, executionItemAPI, planAPI, routineAPI } from '../../api/api.js';
+import { commitmentAPI, executionItemAPI, planAPI, relationAPI, routineAPI } from '../../api/api.js';
 import { formatDateShort, nowMinutes, shiftDate, toHHmm, todayString, weekDates, weekdayKo, weekOffsetOf } from '../../lib/datetime.js';
 import ReplanSelectBar from './ReplanSelectBar.jsx';
 import { formatDuration, freeTimeUntil, isOverdue } from './replanRange.js';
@@ -111,6 +115,23 @@ export default function ScheduleView({
   const [items, setItems] = useState([]);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState(null);
+  // (2026-12-08) 옮긴 자리가 관계("자료구조 시험 전")를 어기면 한 줄로 알린다. 막지 않는다.
+  // 3단계부터는 이 주 격자에 블록이 보이는 옮기기는 말풍선(아래 rel)으로, 다른 주·날짜만 옮긴 것만 이 한 줄로 알린다.
+  const [relationNotice, setRelationNotice] = useState(null);
+  /*
+   * (2026-12-08, 설계 23번 3단계) 관계 말풍선. 항목 id → { issues, kept, status, sentence, suggestion, token }.
+   * 일정을 읽을 때 서버가 실어 준 어긋남으로 블록에 표시를 달고, 격자에서 옮겨 새로 어긋나면 그 블록 아래 말풍선을 연다.
+   * 열린 말풍선은 하나다. 늦게 온 AI 답은 버린다 — 그 사이 같은 항목을 또 옮겼거나(token이 다르다) 그대로 두기를 눌렀으면.
+   */
+  const [rel, setRel] = useState(() => new Map());
+  const [openRelId, setOpenRelId] = useState(null);
+  const relToken = useRef(0);
+  /*
+   * 일정 읽기 번호와, [그대로 두기]를 누르고 저장이 끝난 때의 읽기 번호(항목 id → 번호).
+   * 저장이 끝나기 전에 떠난 읽기는 저장 전 상태를 가져올 수 있다 — 그런 읽기가 같은 안내를 "알고 둠 아님"으로 가져와도 흐린 표시를 둔다.
+   */
+  const loadSeq = useRef(0);
+  const relTouched = useRef(new Map());
   const [selected, setSelected] = useState(null);
   const [busyId, setBusyId] = useState(null);
   /** 격자에서 끌어 옮기거나 길이를 바꿔 저장 중인 것들(실행 항목 id, 'commitment-…', 'routine-…'). */
@@ -125,10 +146,16 @@ export default function ScheduleView({
   const today = todayString();
 
   const load = async () => {
+    const seq = ++loadSeq.current;
     setLoading(true);
     setError(null);
     try {
-      setItems(await executionItemAPI.getByDateRange(dates[0], dates[6]));
+      const list = await executionItemAPI.getByDateRange(dates[0], dates[6], false, { withRelations: true });
+      setItems(list);
+      // 새로 고침해도 표시가 남는다 — 서버가 지금 자리로 다시 확인한 어긋남으로 맞춘다(열린 말풍선의 AI 답은 지키면서).
+      // 그대로 두기 저장이 끝나기 전에 떠난 읽기면, 그 항목의 흐린 표시를 같은 안내의 옛 상태로 되돌리지 않는다.
+      const heldSince = (id) => (relTouched.current.get(id) ?? 0) >= seq;
+      setRel((prev) => syncEntries(prev, list, () => ++relToken.current, heldSince));
     } catch (err) {
       setError(err.message || '일정을 불러오지 못했습니다.');
     } finally {
@@ -308,10 +335,20 @@ export default function ScheduleView({
       else if (action === 'partial') await executionItemAPI.partial(item.executionItemId, { version: item.version, ...payload });
       else if (action === 'reduce') await executionItemAPI.reduce(item.executionItemId, { version: item.version, ...payload });
       else if (action === 'move') {
-        await executionItemAPI.move(item.executionItemId, payload.toDate, item.version, {
+        invalidateRel(item.executionItemId);
+        const moved = await executionItemAPI.move(item.executionItemId, payload.toDate, item.version, {
           startTime: payload.startTime ?? null,
           endTime: payload.endTime ?? null,
         });
+        // 옮긴 자리가 이 주 격자에 블록으로 보이면 말풍선, 아니면(다른 주·시각 없음) 붙일 블록이 없어 한 줄로 알린다.
+        // 「내일로」처럼 날짜만 보내도 시각 있는 항목은 그 시각 그대로 옮겨지므로 응답으로 가른다.
+        if (moved?.startTime && dates.includes(moved.scheduledDate)) {
+          setRelationNotice(null); // 앞서 띄운 한 줄은 지난 이동의 것이다
+          onRelationResult(item, moved);
+        } else {
+          clearRel(item.executionItemId);
+          setRelationNotice(relationNoticeOf(item, moved));
+        }
       }
       else if (action === 'resume') await executionItemAPI.resume(item.executionItemId, item.version);
       else if (action === 'delete') {
@@ -343,15 +380,28 @@ export default function ScheduleView({
     if (movingIds.current.has(id)) return;
     movingIds.current.add(id);
     setError(null);
+    invalidateRel(id); // 옮기는 동안 온 옛 AI 답은 버린다
     setItems((prev) => prev.map((i) => (i.executionItemId === id
       ? { ...i, scheduledDate: target.toDate, startTime: target.startTime, endTime: target.endTime }
       : i)));
     try {
-      const moved = await executionItemAPI.move(id, target.toDate, item.version, {
+      const result = await executionItemAPI.move(id, target.toDate, item.version, {
         startTime: target.startTime,
         endTime: target.endTime,
       });
-      setItems((prev) => prev.map((i) => (i.executionItemId === id ? moved : i)));
+      const moved = withoutRelationIssues(result);
+      // 말풍선의 [옮기기]는 다음 주 자리일 수도 있다 — 이 주 밖이면 격자에서 빼고, 붙일 블록이 없으니 한 줄로 알린다.
+      const inWeek = dates.includes(moved?.scheduledDate ?? target.toDate);
+      if (moved?.startTime && inWeek) {
+        setRelationNotice(null); // 앞서 띄운 한 줄은 지난 이동의 것이다
+        onRelationResult(item, result);
+      } else {
+        clearRel(id);
+        setRelationNotice(relationNoticeOf(item, result));
+      }
+      setItems((prev) => (inWeek
+        ? prev.map((i) => (i.executionItemId === id ? moved : i))
+        : prev.filter((i) => i.executionItemId !== id)));
       // 아래 "선택한 일정"에 열려 있으면 새 시각·version으로 바꿔 둔다(옛 version으로 누르면 충돌한다).
       setSelected((current) => (current?.executionItemId === id ? moved : current));
       // 옮긴 뒤에는 밀린 것·빈 시간을 다시 센다. 고른 것 안에 있으면 새 값으로 바꿔 둔다.
@@ -364,6 +414,137 @@ export default function ScheduleView({
       movingIds.current.delete(id);
     }
   };
+
+  /* ===== 관계 말풍선(설계 23번 3단계) ===== */
+
+  const patchRel = (id, fn) => setRel((prev) => {
+    const cur = prev.get(id);
+    const nextEntry = fn(cur);
+    if (nextEntry === cur || (!cur && !nextEntry)) return prev;
+    const next = new Map(prev);
+    if (nextEntry) next.set(id, nextEntry);
+    else next.delete(id);
+    return next;
+  });
+
+  /** 다시 옮기기 시작했다 — 진행 중인 AI 답을 무효로 하고 점선 자리를 걷는다(표시는 응답이 올 때까지 둔다). */
+  const invalidateRel = (id) => {
+    const token = ++relToken.current;
+    patchRel(id, (cur) => (cur ? { ...cur, token, suggestion: null, sentence: null, status: null } : cur));
+  };
+  const clearRel = (id) => {
+    relToken.current += 1;
+    patchRel(id, () => null);
+    setOpenRelId((cur) => (cur === id ? null : cur));
+  };
+
+  /**
+   * 다른 자리를 묻는다. 서버가 빈 곳을 세고, 없으면 AI 없이 그 사실만, 있으면 AI가 고른 자리와 서버가 만든 문장을 준다.
+   * 대상이 없어진 관계만 어긋났으면 지킬 시각이 없어 묻지 않는다.
+   */
+  const askAlternatives = (id, entry) => {
+    if (!entry || entry.kept || !canSearch(entry.issues)) return;
+    // 물을 때마다 새 번호 — 그대로 두기·다시 묻기 사이에 늦게 온 옛 답이 새 답을 덮지 않게.
+    const token = ++relToken.current;
+    patchRel(id, (cur) => (cur && cur.token === entry.token && !cur.kept ? { ...cur, status: 'asking', token } : cur));
+    relationAPI.alternatives(id).then((answer) => {
+      patchRel(id, (cur) => {
+        if (!cur || cur.token !== token || cur.kept) return cur; // 늦게 온 답
+        if (answer?.status === 'SUGGESTED' && answer.slot) {
+          return { ...cur, status: 'suggested', sentence: answer.sentence, suggestion: answer.slot };
+        }
+        if (answer?.status === 'NO_ROOM') return { ...cur, status: 'noRoom', sentence: answer.message };
+        if (answer?.status === 'FINE') return null; // 그 사이 관계를 지키게 됐다
+        if (answer?.status === 'NONE') return { ...cur, status: null };
+        return { ...cur, status: 'failed' };
+      });
+    }).catch(() => patchRel(id, (cur) => (cur && cur.token === token ? { ...cur, status: 'failed' } : cur)));
+  };
+
+  /**
+   * 옮기기 응답을 받았다. 어긋난 관계가 없으면 표시를 치운다. 알고 둔 관계만 어긋났으면 흐린 표시만 남긴다.
+   * 새로 어긋났으면 말풍선을 열고 다른 자리를 묻는다.
+   */
+  const onRelationResult = (item, result) => {
+    const id = item.executionItemId;
+    const entry = entryOf(Array.isArray(result?.relationIssues) ? result.relationIssues : [], ++relToken.current);
+    patchRel(id, () => entry);
+    if (!entry || entry.kept) {
+      setOpenRelId((cur) => (cur === id ? null : cur));
+      return;
+    }
+    setOpenRelId(id);
+    askAlternatives(id, entry);
+  };
+
+  const relItem = (id) => items.find((i) => i.executionItemId === id);
+  /** [옮기기] — AI가 고른 자리로. 격자에서 끌어 놓은 것과 같은 서버 액션이다(MOVED가 똑같이 남는다). */
+  const acceptRel = (id) => {
+    const slot = rel.get(id)?.suggestion;
+    const item = relItem(id);
+    if (!slot || !item) return;
+    setOpenRelId(null);
+    handleGridMove(item, { toDate: slot.date, startTime: slot.startTime, endTime: slot.endTime });
+  };
+  /**
+   * [그대로 두기] — 서버에 "알고 둠"을 남긴다. 표시는 흐려지고, 같은 경계를 다시 어겨도 말풍선이 뜨지 않는다.
+   * 그 사이 시험 시각이 바뀌어 서버가 일부만 적었으면 일정을 다시 읽어 서버 기준으로 그린다.
+   */
+  const keepRel = async (id) => {
+    const keys = (rel.get(id)?.issues ?? []).map((i) => i.key).filter(Boolean);
+    // 새 번호 — 기다리던 AI 답은 버리고, 이 요청이 늦게 실패해도 그 사이 새로 생긴 상태는 건드리지 않는다.
+    const token = ++relToken.current;
+    relTouched.current.set(id, loadSeq.current);
+    setOpenRelId(null);
+    patchRel(id, (cur) => (cur ? { ...cur, kept: true, status: null, suggestion: null, token } : cur));
+    try {
+      const saved = await relationAPI.acknowledge(id, keys);
+      relTouched.current.set(id, loadSeq.current); // 저장이 끝나기 전에 떠난 읽기도 덮지 않게
+      if (saved.length < keys.length) await load();
+    } catch (err) {
+      patchRel(id, (cur) => (cur && cur.token === token ? { ...cur, kept: false } : cur));
+      setError(err.message || '그대로 두기를 저장하지 못했어요.');
+    }
+  };
+  /** [AI에게 더 물어보기] — 입력창에 적기만 한다(보내는 건 사용자). */
+  const askRel = (id) => {
+    const entry = rel.get(id);
+    const item = relItem(id);
+    if (!entry || !item) return;
+    setOpenRelId(null);
+    onAsk?.(askText(item, entry.issues));
+  };
+  /** 블록의 표시를 눌렀다 — 말풍선을 열고 닫는다. 읽어 온 표시라 아직 묻지 않았으면(또는 실패했으면) 그때 묻는다. */
+  const toggleMark = (id) => {
+    if (openRelId === id) {
+      setOpenRelId(null);
+      return;
+    }
+    setOpenRelId(id);
+    const entry = rel.get(id);
+    if (entry && (entry.status == null || entry.status === 'failed')) askAlternatives(id, entry);
+  };
+  /** 접기. Esc·×로 접었으면 초점을 그 블록의 표시로 돌린다(바깥을 눌러 접은 것은 그 자리에 둔다). */
+  const foldRel = (id, { restoreFocus = false } = {}) => {
+    setOpenRelId((cur) => (cur === id ? null : cur));
+    // 말풍선이 닫힌 다음 그림에서 표시에 초점을 둔다(가려진 창에서는 requestAnimationFrame이 멈춰 setTimeout을 쓴다).
+    if (restoreFocus) setTimeout(() => document.querySelector(`.rel-mark[data-item-id="${id}"]`)?.focus(), 0);
+  };
+
+  const relMarks = useMemo(() => new Map([...rel.entries()].map(([id, e]) => [
+    id, { text: markText(e.issues), kept: e.kept, title: factLine(e.issues) },
+  ])), [rel]);
+  /** 열린 말풍선 — 그 항목의 표시가 사라졌으면(다시 읽기·다른 주·괜찮아짐) 닫힌 것으로 본다. */
+  const openRel = openRelId != null && rel.has(openRelId) ? openRelId : null;
+  // 표시가 사라진 항목은 열림도 잊는다 — 다른 주에 갔다 돌아와 표시가 다시 생겼을 때 말풍선이 저절로 열리지 않게.
+  useEffect(() => {
+    if (openRelId != null && !rel.has(openRelId)) setOpenRelId(null);
+  }, [rel, openRelId]);
+  const openEntry = openRel != null ? rel.get(openRel) : null;
+  /** 점선 자리: 말풍선이 열린 항목에 AI가 고른 자리가 있으면. */
+  const relGhost = openEntry?.status === 'suggested' && !openEntry.kept && openEntry.suggestion
+    ? { ...openEntry.suggestion, title: relItem(openRel)?.title ?? '' }
+    : null;
 
   /**
    * 격자에서 약속의 끝을 끌어 길이를 바꿨다. 아래 목록의 「수정」과 같은 전체 교체 요청이고, 시각만 새 값이다.
@@ -482,6 +663,7 @@ export default function ScheduleView({
         </div>
       )}
       {error && <p className="view-error">{error}</p>}
+      <RelationNotice notice={relationNotice} onClose={() => setRelationNotice(null)} />
       {loading && <p className="view-dim">불러오는 중...</p>}
 
       {previewMoves.length > 0 && (
@@ -541,6 +723,26 @@ export default function ScheduleView({
         onSelectCommitment={(c) => setEditingCommitmentId(c.commitmentId)}
         onAddDraft={periodPlan && onAddDraftCard ? onAddDraftCard : null}
         onToggleCard={periodPlan ? onToggleExclude : null}
+        relationOverlay={{
+          marks: relMarks,
+          openId: openRel,
+          onMark: toggleMark,
+          ghost: relGhost,
+          renderBubble: (item, { style, flip }) => (
+            <RelationBubble
+              key={rel.get(item.executionItemId)?.token}
+              title={item.title}
+              entry={rel.get(item.executionItemId)}
+              style={style}
+              flip={flip}
+              busy={movingIds.current.has(item.executionItemId)}
+              onAccept={() => acceptRel(item.executionItemId)}
+              onKeep={() => keepRel(item.executionItemId)}
+              onAsk={() => askRel(item.executionItemId)}
+              onFold={(how) => foldRel(item.executionItemId, how)}
+            />
+          ),
+        }}
         changePreview={previewMoves.length > 0 ? {
           moves: previewMoves,
           hoverKey: previewStore.hoverKey,
@@ -597,6 +799,21 @@ export default function ScheduleView({
             onAction={handleAction}
             busy={busyId === selected.executionItemId}
           />
+          {/* (3단계) 이 항목의 관계 — 계획 때 건 "자료구조 시험 전" 같은 것. 지난 시험은 「지남」, 알고 둔 것은 그렇게 적는다. */}
+          {(selected.relations ?? []).map((r, index) => {
+            const line = relationLine(r);
+            if (!line) return null;
+            const kept = !r.passed && (r.issue?.acknowledged || (r.issue && rel.get(selected.executionItemId)?.kept));
+            return (
+              <p key={r.relationId ?? `${r.kind}-${r.targetStartAt}-${index}`} className="plan-item-deadline rel-detail-line">
+                <span className="plan-item-done-label">관계</span>
+                <span>{r.state === 'MISSING' ? `${r.label || r.targetTitle || '정한 일정'} — 일정이 없어졌어요` : line}</span>
+                {r.passed && <span className="rel-detail-chip">지남</span>}
+                {kept && <span className="rel-detail-chip is-kept">그대로 두기로 함</span>}
+                <span className="view-dim"> · {RELATION_BASIS_LABEL[r.basis] ?? r.basis}</span>
+              </p>
+            );
+          })}
           <Button variant="default" size="xs" type="button" onClick={() => setSelected(null)}>닫기</Button>
         </section>
       )}

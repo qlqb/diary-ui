@@ -21,6 +21,8 @@ import ExecutionRow from '../components/ExecutionRow.jsx';
 import TimeBlockRow from '../components/TimeBlockRow.jsx';
 import DraftRow from '../components/DraftRow.jsx';
 import UnplacedTray from '../components/UnplacedTray.jsx';
+import RelationNotice from '../components/RelationNotice.jsx';
+import { relationNoticeOf } from '../lib/relations.js';
 import { trayHandlersOf, trayItemsOf } from '../ai/unplacedDraft.js';
 import ReschedulePanel from './today/ReschedulePanel.jsx';
 import { adjustmentFor } from '../ai/useProposalDraft.js';
@@ -43,6 +45,8 @@ export default function TodayView({
   const today = todayString();
   const [busyId, setBusyId] = useState(null);
   const [actionError, setActionError] = useState(null);
+  // (2026-12-08) 옮긴 자리가 관계("자료구조 시험 전")를 어기면 한 줄로 알린다. 막지 않는다.
+  const [relationNotice, setRelationNotice] = useState(null);
   const [adding, setAdding] = useState(false);
   const [newTitle, setNewTitle] = useState('');
   const [newMinutes, setNewMinutes] = useState(30);
@@ -201,10 +205,11 @@ export default function TodayView({
       } else if (action === 'reduce') {
         await executionItemAPI.reduce(item.executionItemId, { version: item.version, ...payload });
       } else if (action === 'move') {
-        await executionItemAPI.move(item.executionItemId, payload.toDate, item.version, {
+        const moved = await executionItemAPI.move(item.executionItemId, payload.toDate, item.version, {
           startTime: payload.startTime ?? null,
           endTime: payload.endTime ?? null,
         });
+        setRelationNotice(relationNoticeOf(item, moved));
       } else if (action === 'hold') {
         await executionItemAPI.hold(item.executionItemId, item.version);
       } else if (action === 'resume') {
@@ -295,6 +300,7 @@ export default function TodayView({
       {/* 시간축 일부를 못 읽은 상태. 전체 실패와 달리 화면은 그대로 쓰되 사실을 말한다. */}
       {notice && <p className="view-notice">{notice}</p>}
       {actionError && <p className="view-error">{actionError}</p>}
+      <RelationNotice notice={relationNotice} onClose={() => setRelationNotice(null)} />
       {error && <p className="view-error">{error}</p>}
       {loading && <p className="view-dim">불러오는 중...</p>}
 

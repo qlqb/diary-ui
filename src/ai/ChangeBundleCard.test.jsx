@@ -74,6 +74,24 @@ describe('ChangeBundleCard', () => {
     expect(screen.getByRole('button', { name: /고른 5개 적용/ })).toBeInTheDocument();
   });
 
+  // (2026-12-08) 새 자리가 계획 때 건 관계를 어기면 서버가 붙인 한 줄을 그 줄 아래에 보인다. 막지 않는다.
+  it('새 자리가 관계를 어기면 그 옮기기 줄 아래에 경고 한 줄을 보이고, 체크는 그대로 둔다', () => {
+    const warned = {
+      ...MOVES,
+      items: MOVES.items.map((i) => (i.itemId === 1
+        ? { ...i, move: { ...i.move, relationWarning: '자료구조 시험(12/6 일 14:00) 뒤예요' } }
+        : i)),
+    };
+    render(<ChangeBundleCard bundle={warned} />);
+
+    const dec6 = screen.getByRole('region', { name: '12/6로 옮기는 일정' });
+    const row = [...dec6.querySelectorAll('.cb-row')].find((el) => el.textContent.includes('자료구조 14주차'));
+    expect(row.querySelector('.cb-relation').textContent).toBe('자료구조 시험(12/6 일 14:00) 뒤예요');
+    expect(screen.getByLabelText(/자료구조 14주차/)).toBeChecked();
+    // 경고가 없는 줄에는 아무것도 붙지 않는다
+    expect(screen.getAllByText(/뒤예요/)).toHaveLength(1);
+  });
+
   it('묶인 줄의 체크를 풀면 그 항목만 뺀 선택을 서버에 보낸다', async () => {
     changeBundleAPI.select.mockResolvedValueOnce({ ...MOVES, revision: 2,
       items: MOVES.items.map((i) => (i.itemId === 1 ? { ...i, selected: false } : i)) });

@@ -45,6 +45,7 @@ import PlanWeekPreview from './PlanWeekPreview.jsx';
 import UnplacedTray from '../../components/UnplacedTray.jsx';
 import useDeleteKey from '../../lib/useDeleteKey.js';
 import { formatSlot } from '../../lib/unplacedSlot.js';
+import { RELATION_BASIS_LABEL, relationLine } from '../../lib/relations.js';
 
 import { Badge, Button, Checkbox, TextInput } from '@mantine/core';
 import '../../styles/learning-flow.css';
@@ -1410,6 +1411,8 @@ function RemovedRow({ title, onUndo }) {
  *   위치를 글로만 알린다 — 갈 수 없는 곳을 가는 것처럼 적지 않는다. 파일이 바뀌었으면 옛 쪽으로 열지 않는다.
  * ★ 「꼭 하기」는 이유와 함께 보인다. 이유 없는 「꼭」은 사용자가 빼도 되는지 판단할 수 없다.
  * ★ 마감은 출처와 함께 따로 적는다. AI가 잡은 목표 시각은 실제 마감이 아니다. 없으면 "마감 미확인"이다.
+ * ★ (2026-12-08) 새 초안은 마감 대신 관계로 말한다 — "자료구조 시험(12/8 화 14:00) 전". 관계가 없으면 줄을 그리지 않는다
+ *   (근거 없는 마감을 만들지 않기로 했으니 없는 것이 정상이다). 예전 초안(relations 필드 없음)은 예전처럼 마감을 적는다.
  */
 function ItemFacts({ item, evidence, provenance, projectTitles, classAt, onMaterialOpenError }) {
   const originKey = evidence?.origin ?? item.evidence?.origin ?? item.origin;
@@ -1418,6 +1421,11 @@ function ItemFacts({ item, evidence, provenance, projectTitles, classAt, onMater
   const goal = item.learningGoal ?? null;
   const goalBasis = GOAL_BASIS_LABEL[item.learningGoalBasis] ?? null;
   const deadline = describeDeadline(item.deadlineAt, classAt, item.deadlineSource);
+  const relations = Array.isArray(item.relations) ? item.relations : null;
+  const relationText = relations ? relations.map(relationLine).filter(Boolean).join(' · ') : '';
+  const relationBasis = relations && relations.length > 0 && relations.every((r) => r.basis === relations[0].basis)
+    ? RELATION_BASIS_LABEL[relations[0].basis] ?? null
+    : null;
   const must = item.priority === 'MUST';
   // 할 일은 완료 기준과 함께 보인다. 설명은 "행동 · 완료: 기준"으로 합쳐 저장돼 있어 꼬리만 뗀다.
   const action = actionOf(item.description, item.doneCriteria);
@@ -1496,10 +1504,20 @@ function ItemFacts({ item, evidence, provenance, projectTitles, classAt, onMater
         reason && <p className="plan-item-reason">{reason}</p>
       )}
 
-      <p className="plan-item-deadline">
-        <span className="plan-item-done-label">마감</span>
-        {deadline ? `${deadline.when} · ${deadline.sourceLabel}` : '마감 미확인'}
-      </p>
+      {relations ? (
+        relationText && (
+          <p className="plan-item-deadline">
+            <span className="plan-item-done-label">관계</span>
+            <span>{relationText}</span>
+            {relationBasis && <span className="view-dim"> · {relationBasis}</span>}
+          </p>
+        )
+      ) : (
+        <p className="plan-item-deadline">
+          <span className="plan-item-done-label">마감</span>
+          {deadline ? `${deadline.when} · ${deadline.sourceLabel}` : '마감 미확인'}
+        </p>
+      )}
     </>
   );
 }

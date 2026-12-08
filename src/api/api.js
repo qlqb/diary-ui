@@ -477,6 +477,8 @@ function toFrontendExecutionItem(raw) {
         version: raw.version,
         createdAt: pick('createdAt', 'created_at'),
         updatedAt: pick('updatedAt', 'updated_at'),
+        // (2026-12-08, 설계 23번 3단계) 일정 탭 조회(withRelations)·옮기기 응답에만 온다 — 관계 줄과 블록 표시("시험 뒤")가 쓴다.
+        ...(Array.isArray(raw.relations) ? { relations: raw.relations } : {}),
     };
 }
 
@@ -533,9 +535,11 @@ export const executionItemAPI = {
      * 이 범위와 겹치는 것들이다. 주간 시간표는 날짜 칸에 그리므로 이 값을 켜지 않는다
      * (날짜 없는 항목은 놓을 자리가 없다). 계획 화면만 켠다.
      */
-    getByDateRange: async (startDate, endDate, includeUnscheduled = false) => {
+    getByDateRange: async (startDate, endDate, includeUnscheduled = false, options = {}) => {
         const params = new URLSearchParams({ startDate, endDate });
         if (includeUnscheduled) params.append('includeUnscheduled', 'true');
+        // (3단계) 일정 탭만 켠다 — 항목마다 관계와 지금 자리의 어긋남(알고 뒀는지 포함)이 실린다.
+        if (options.withRelations) params.append('withRelations', 'true');
         const data = await request(`/execution-items/range?${params.toString()}`);
         return (data ?? []).map(toFrontendExecutionItem);
     },
@@ -587,7 +591,11 @@ export const executionItemAPI = {
             method: 'POST',
             body: JSON.stringify({ toDate, version, reason, startTime, endTime }),
         });
-        return toFrontendExecutionItem(data);
+        const item = toFrontendExecutionItem(data);
+        // (2026-12-08) 새 자리가 계획 때 건 관계를 어기면 서버가 안내를 붙인다(막지 않는다, 설계 23번).
+        // 이번 응답에만 있는 값이라 화면 상태에 넣을 때는 lib/relations.js의 withoutRelationIssues로 뗀다.
+        const relationIssues = Array.isArray(data?.relationIssues) ? data.relationIssues : [];
+        return relationIssues.length > 0 ? { ...item, relationIssues } : item;
     },
 
     /** 작게 줄이기 */
@@ -1314,6 +1322,29 @@ export const orchestrationAPI = {
  * 확정 요청은 기간·강도·목표를 보내지 않는다: 서버가 초안 시점의 값을 갖고 있고,
  * 다시 보내면 초안과 다른 값으로 확정될 수 있다.
  */
+/**
+ * 관계 말풍선의 두 버튼(설계 23번 3단계). 사람이 옮긴 자리가 관계("자료구조 시험 전")를 어기면 일정 탭이 블록 아래 말풍선을 띄운다.
+ *  - alternatives(id): 관계를 지키는 다른 자리 하나. 서버가 빈 곳을 먼저 세고, 없으면 AI를 부르지 않고 바로 NO_ROOM.
+ *    있으면 AI가 하나를 고르고 서버가 확인해 문장을 만든다(SUGGESTED). 몇 초 걸린다. DB는 바꾸지 않는다 —
+ *    [옮기기]는 executionItemAPI.move로 한다.
+ *    답: { status: SUGGESTED|NO_ROOM|FINE|NONE|FAILED|UNSUPPORTED, slot: {date,startTime,endTime}, sentence, original, message, issues }
+ *  - acknowledge(id, keys): [그대로 두기]. 말풍선이 보여 준 어긋남의 key("관계id@경계")만 적는다. 그 사이 경계가 바뀐 key는
+ *    적지 않는다 — 답의 acknowledged가 보낸 것보다 적으면 화면은 일정을 다시 읽는다.
+ */
+export const relationAPI = {
+    async alternatives(executionItemId) {
+        return request(`/execution-items/${executionItemId}/relation-alternatives`, { method: 'POST' });
+    },
+
+    async acknowledge(executionItemId, keys) {
+        const data = await request(`/execution-items/${executionItemId}/relation-acknowledgements`, {
+            method: 'POST',
+            body: JSON.stringify({ keys }),
+        });
+        return Array.isArray(data?.acknowledged) ? data.acknowledged : [];
+    },
+};
+
 /**
  * 일회성 약속(친구 약속·병원·면접). 반복이면 routineAPI다.
  *

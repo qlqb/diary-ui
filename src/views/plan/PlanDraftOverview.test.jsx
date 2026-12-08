@@ -338,6 +338,44 @@ describe('항목 카드', () => {
     expect(within(third).getByText(/이유가 기록되지 않았어요/)).toBeInTheDocument();
   });
 
+  // (2026-12-08) 새 초안은 마감 대신 관계로 말한다. 관계가 없으면 줄이 없다(근거 없는 마감을 만들지 않으니 정상이다).
+  it('관계가 있는 새 초안 항목은 "관계" 줄로, 관계가 없는 새 초안 항목은 마감 줄 없이 보인다', async () => {
+    const draft = {
+      ...DRAFT,
+      proposal: {
+        ...DRAFT.proposal,
+        items: [
+          {
+            proposalItemId: 1, title: '연결 리스트 구현', expectedMinutes: 60, courseId: 6, priority: 'SHOULD',
+            deadlineAt: '2026-09-22T14:00:00', deadlineSource: 'SCHEDULE', evidence: { origin: 'SOURCE_TASK' },
+            relations: [{
+              kind: 'BEFORE', targetType: 'ROUTINE', label: '자료구조 시험', targetTitle: '자료구조',
+              targetStartAt: '2026-09-22T14:00:00', targetEndAt: '2026-09-22T17:00:00', basis: 'PLAN_AI',
+            }],
+          },
+          {
+            proposalItemId: 2, title: '복잡도 연습', expectedMinutes: 40, courseId: 6, priority: 'SHOULD',
+            evidence: { origin: 'AI_PRACTICE' }, relations: [],
+          },
+        ],
+      },
+    };
+    render(<PlanDraftReview draft={draft} todayIso="2026-09-19" projectTitles={{ 6: '자료구조' }} />);
+    expandPlanItems();
+    openPlanWhy();
+    await screen.findByRole('region', { name: '초안 요약' });
+
+    const first = screen.getByText('연결 리스트 구현').closest('li');
+    expect(within(first).getByText('관계')).toBeInTheDocument();
+    expect(within(first).getByText('자료구조 시험(9/22 화 14:00) 전')).toBeInTheDocument();
+    expect(within(first).getByText(/계획 AI가 건 관계/)).toBeInTheDocument();
+    expect(within(first).queryByText('마감')).not.toBeInTheDocument();
+
+    const second = screen.getByText('복잡도 연습').closest('li');
+    expect(within(second).queryByText('마감 미확인')).not.toBeInTheDocument();
+    expect(within(second).queryByText('관계')).not.toBeInTheDocument();
+  });
+
   it('예상 시간을 고치면 합계가 바뀌고, 확정할 때 고친 분량이 실린다', async () => {
     planAPI.confirm.mockResolvedValue({ planVersionId: 5 });
     const user = userEvent.setup();

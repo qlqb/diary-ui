@@ -18,7 +18,7 @@
  */
 
 import { useEffect, useMemo, useState } from 'react';
-import { CalendarDays, Check, RefreshCw, X } from 'lucide-react';
+import { AlertTriangle, CalendarDays, Check, RefreshCw, X } from 'lucide-react';
 import { commitmentAPI, executionItemAPI, routineAPI } from '../api/api.js';
 import { formatDateShort, formatMinutes, minutesOf, shiftDate, toHHmm, todayString, weekdayKo } from '../lib/datetime.js';
 import {
@@ -256,6 +256,13 @@ export default function ChangeBundleCard({ bundle: initial, onApplied, onClose =
                     </label>
                     {failed && <p className="ai-error">{CHECK_TEXT[item.checkCode] ?? item.checkMessage}</p>}
                     {item.blocked && <p className="ai-error">함께 골라야 하는 항목이 빠져 있어요</p>}
+                    {/* (2026-12-08) 새 자리가 계획 때 건 관계를 어기면 서버가 붙인 한 줄. 막지 않는다 — 빼려면 체크를 끈다. */}
+                    {item.move.relationWarning && (
+                      <p className="cb-relation">
+                        <AlertTriangle size={12} aria-hidden="true" />
+                        <span>{item.move.relationWarning}</span>
+                      </p>
+                    )}
                   </li>
                 );
               })}

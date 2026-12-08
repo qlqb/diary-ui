@@ -84,6 +84,9 @@ export const PROVENANCE_SOURCE_LABEL = {
 export const DEADLINE_SOURCE_LABEL = {
   CLASS: '수업 전',
   ASSIGNMENT: '과제 마감',
+  // (2026-12-08) 관계(설계 23번)에서 옮긴 호환 값. 새 초안은 마감 대신 관계를 보여 준다.
+  SCHEDULE: '등록된 일정 전',
+  TIME: '말한 시각',
   AI_PROPOSED: 'AI 제안 목표',
   USER: '직접 정함',
 };
@@ -207,6 +210,8 @@ export const ITEM_ORIGIN_LABEL = {
 export const DEADLINE_SOURCE_DETAIL = {
   CLASS: '수업 시각',
   ASSIGNMENT: '과제 마감',
+  SCHEDULE: '등록된 일정 시각',
+  TIME: '말한 시각',
   AI_PROPOSED: 'AI가 제안한 목표 시각 — 실제 마감 아님',
   USER: '직접 정함',
 };

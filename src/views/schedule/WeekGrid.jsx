@@ -17,6 +17,9 @@
  * (2026-12-06) AI 계획 초안이 올라와 있으면 빈 칸을 우클릭해 내 항목을 그 초안에 더한다(onAddDraft). 더한 블록도 초안이라
  * 확정 전에는 서버가 바뀌지 않고, AI 블록과 똑같이 끌고 늘린다. 내가 더한 것은 별 표시 대신 「직접」으로 구분하고, 블록의
  * ×로 빼면 그 자리에 흐린 블록과 되돌리기가 남는다.
+ *
+ * (2026-12-08, 설계 23번 3단계) relationOverlay가 오면 관계가 깨진 블록에 표시("시험 뒤")를 달고, 열린 항목에는 블록 아래
+ * 말풍선을, AI가 고른 다른 자리에는 점선 블록을 그린다. 상태는 부모(ScheduleView)가 들고, 격자는 자리만 잡는다.
  */
 
 import { useEffect, useLayoutEffect, useRef, useState } from 'react';
@@ -144,6 +147,38 @@ function clampSegment(segment, startHour = DEFAULT_START_HOUR) {
   };
 }
 
+/** 관계 표시 한 개의 높이(18px)에 틈을 더한 값 — 표시끼리 이만큼은 떨어진다. */
+const MARK_GAP_PX = 20;
+
+/**
+ * 한 날짜에서 관계 표시를 달 블록들과 그 표시의 높이. 표시는 블록 윗변 오른쪽에 붙는데, 같은 시각에 시작하는 블록이
+ * 둘이면 표시가 포개져 뒤의 것이 앞의 것을 가린다 — 겹치면 위에서부터 차례로 아래로 비켜 단다(블록·말풍선 자리는 그대로).
+ * 격자 아래 끝을 넘으면 끝에 맞추고 앞의 것들을 위로 올린다(밤 늦은 블록 여럿).
+ */
+function placeRelationMarks(items, marks, startHour, gridHeight) {
+  let last = -Infinity;
+  const placed = items
+    .filter((item) => marks.has(item.executionItemId))
+    .map((item) => {
+      const startMin = minutesOf(item.startTime);
+      const endMin = endInColumn(item.startTime, item.endTime) ?? DAY_MINUTES;
+      const top = topOfMinutes(startMin, startHour);
+      return { item, top, bottom: top + heightOfMinutes(startMin, endMin) };
+    })
+    .sort((a, b) => a.top - b.top)
+    .map((entry) => {
+      const markTop = Math.max(entry.top, last + MARK_GAP_PX);
+      last = markTop;
+      return { ...entry, markTop };
+    });
+  let limit = gridHeight - MARK_GAP_PX / 2;
+  for (let i = placed.length - 1; i >= 0; i -= 1) {
+    placed[i].markTop = Math.min(placed[i].markTop, limit);
+    limit = placed[i].markTop - MARK_GAP_PX;
+  }
+  return placed;
+}
+
 export default function WeekGrid({
   dates, items, draftCards, occurrences, commitments, todayDate,
   onPatchCard, onSelectItem, onSelectCommitment,
@@ -179,6 +214,11 @@ export default function WeekGrid({
   onAddDraft = null,
   /** 내가 더한 초안 블록의 ×/되돌리기. (proposalItemId) — 빼기와 되돌리기를 오간다. */
   onToggleCard = null,
+  /**
+   * 관계 말풍선(설계 23번 3단계). { marks: Map(itemId → { text, kept, title }), openId, onMark(itemId),
+   *   renderBubble(item, { style, flip: { left, up } }), ghost: { date, startTime, endTime, title } | null }
+   */
+  relationOverlay = null,
 }) {
   const previewMoves = changePreview?.moves ?? [];
   /** 이 주에 새 자리가 놓이는 옮기기. */
@@ -557,7 +597,7 @@ export default function WeekGrid({
 
   const beginBand = (event) => {
     if (!picking || event.pointerType === 'touch' || event.button) return;
-    if (event.target.closest('.grid-block, .grid-resize-choice, .grid-add-form')) return;
+    if (event.target.closest('.grid-block, .grid-resize-choice, .grid-add-form, .rel-bubble, .rel-mark')) return;
     const grid = gridRef.current;
     if (!grid) return;
     // 스크롤 막대를 잡은 것은 건드리지 않는다.
@@ -635,7 +675,7 @@ export default function WeekGrid({
    */
   const openAddForm = (event, date, dayIndex) => {
     if (!onAddDraft) return;
-    if (event.target.closest('.grid-block, .grid-add-form, .grid-resize-choice')) return;
+    if (event.target.closest('.grid-block, .grid-add-form, .grid-resize-choice, .rel-bubble, .rel-mark')) return;
     const grid = gridRef.current;
     if (!grid) return;
     event.preventDefault();
@@ -907,7 +947,7 @@ export default function WeekGrid({
                 <button
                   key={item.executionItemId}
                   type="button"
-                  className={`grid-block status-${(item.status ?? 'PLANNED').toLowerCase()}${shortClass(shown)}${movable ? ' is-movable' : ''}${draggingId === key ? ' is-dragging' : ''}${shown.resizing ? ' is-resizing' : ''}${pickClass(item)}${leavingClass(item)}`}
+                  className={`grid-block status-${(item.status ?? 'PLANNED').toLowerCase()}${shortClass(shown)}${movable ? ' is-movable' : ''}${draggingId === key ? ' is-dragging' : ''}${shown.resizing ? ' is-resizing' : ''}${pickClass(item)}${leavingClass(item)}${relationOverlay?.openId === item.executionItemId ? ' is-rel-open' : ''}`}
                   style={{ top: topOfMinutes(shown.startMin, startHour), height: heightOfMinutes(shown.startMin, shown.endMin) }}
                   title={leavingLabel(item) ? `${item.title} ${leavingLabel(item)} (변경 제안 — 아직 적용 전)`
                     : movable ? `${item.title} — 끌어서 옮기고, 위·아래 끝을 끌어 길이를 바꿀 수 있어요` : undefined}
@@ -931,6 +971,43 @@ export default function WeekGrid({
                 </button>
               );
             })}
+
+            {/* 관계 표시·말풍선 — 블록(버튼) 안에 버튼을 넣을 수 없어 블록 옆에 따로 놓는다. */}
+            {relationOverlay && placeRelationMarks(timedByDate[date], relationOverlay.marks, startHour, gridHeight).map(({ item, top, bottom, markTop }) => {
+              const mark = relationOverlay.marks.get(item.executionItemId);
+              const open = relationOverlay.openId === item.executionItemId;
+              // 오른쪽 끝 두 칸이면 왼쪽으로 편다(격자 밖으로 나가면 가로 스크롤이 생긴다).
+              const left = dayIndex >= dates.length - 2;
+              // 아래로 펴면 말풍선(대략 150px)이 격자 끝을 넘는 자리면 위로 편다.
+              const up = bottom + 160 > gridHeight;
+              const style = up ? { bottom: gridHeight - top + 9 } : { top: bottom + 9 };
+              return (
+                <span key={`rel-${item.executionItemId}`}>
+                  <button type="button" className={`rel-mark${mark.kept ? ' is-kept' : ''}${open ? ' is-open' : ''}`}
+                    style={{ top: markTop }} aria-expanded={open} data-item-id={item.executionItemId}
+                    aria-label={`${mark.text} — ${mark.title}`}
+                    title={mark.kept ? `알고 둔 관계 — ${mark.title}` : `${mark.title} — 눌러서 말풍선 열기`}
+                    onClick={() => relationOverlay.onMark(item.executionItemId)}>
+                    {mark.text}
+                  </button>
+                  {open && relationOverlay.renderBubble(item, { style, flip: { left, up } })}
+                </span>
+              );
+            })}
+
+            {relationOverlay?.ghost && relationOverlay.ghost.date === date && (() => {
+              const g = relationOverlay.ghost;
+              const startMin = minutesOf(g.startTime);
+              const endMin = endInColumn(g.startTime, g.endTime) ?? DAY_MINUTES;
+              return (
+                <div className={`grid-block is-draft rel-ghost${shortClass({ startMin, endMin })}`}
+                  style={{ top: topOfMinutes(startMin, startHour), height: heightOfMinutes(startMin, endMin) }}
+                  title={`${g.title} — AI가 고른 자리(아직 옮기지 않았어요)`}>
+                  <span className="grid-block-time"><Sparkles size={10} /> {g.startTime}</span>
+                  <span className="grid-block-title">여기로? · {g.title}</span>
+                </div>
+              );
+            })()}
 
             {draftCards
               .filter((c) => c.operation === 'CREATE' && c.scheduledDate === date && c.startTime && c.endTime)
